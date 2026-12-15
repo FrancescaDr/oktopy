@@ -95,24 +95,40 @@ def class_pairs(classes, available):
     return []
 
 
-def unit_score(lc_s, lc_r, pairs):
-    """Per-unit communication score over the pairs, or (None, 0)."""
+def levels(lc, symbols):
+    """log2 CPM per unit of each gene or complex in `symbols` (symbols x units; a complex is its lowest subunit);
+    symbols with a missing subunit are left out."""
+    sym = list(dict.fromkeys(symbols))
+    single = [x for x in sym if "_" not in x and x in lc.index]
+    out = [lc.loc[single]] if single else []
+    for x in (x for x in sym if "_" in x):
+        v = _gene_level(lc, x)
+        if v is not None:
+            out.append(v.to_frame(x).T)
+    return pd.concat(out) if out else pd.DataFrame(columns=lc.columns)
+
+
+def unit_score(lc_s, lc_r, pairs, lev_s=None, lev_r=None):
+    """Per-unit communication score over the pairs, or (None, n pairs used). `lev_s` / `lev_r`: the sender's ligand
+    and the receiver's receptor levels when already computed (levels())."""
     units = lc_s.columns.intersection(lc_r.columns)
     if len(units) < 6:
         return None, 0
-    rows = []
-    for l, r in zip(pairs.ligand, pairs.receptor):
-        a, b = _gene_level(lc_s[units], l), _gene_level(lc_r[units], r)
-        if a is None or b is None:
-            continue
-        if (2 ** a - 1 < MIN_CPM).mean() > .5 or (2 ** b - 1 < MIN_CPM).mean() > .5:
-            continue
-        s = (a + b) / 2
-        if s.std() > 0:
-            rows.append((s - s.mean()) / s.std())
-    if len(rows) < MIN_PAIRS:
-        return None, len(rows)
-    return pd.concat(rows, axis=1).mean(1), len(rows)
+    ls = (levels(lc_s, pairs.ligand) if lev_s is None else lev_s)[units]
+    lr = (levels(lc_r, pairs.receptor) if lev_r is None else lev_r)[units]
+    ok = pairs.ligand.isin(ls.index).values & pairs.receptor.isin(lr.index).values
+    if ok.sum() < MIN_PAIRS:
+        return None, 0
+    a = ls.loc[pairs.ligand[ok]].to_numpy(float)
+    b = lr.loc[pairs.receptor[ok]].to_numpy(float)
+    keep = ((2 ** a - 1 < MIN_CPM).mean(1) <= .5) & ((2 ** b - 1 < MIN_CPM).mean(1) <= .5)
+    sc = (a[keep] + b[keep]) / 2
+    sd = sc.std(1, ddof=1) if sc.shape[1] > 1 else np.zeros(len(sc))
+    sc, sd = sc[sd > 0], sd[sd > 0]
+    if len(sc) < MIN_PAIRS:
+        return None, len(sc)
+    z = (sc - sc.mean(1, keepdims=True)) / sd[:, None]
+    return pd.Series(z.mean(0), index=units), len(sc)
 
 
 def communication_test(ctx, dataset, regions, classes, contrast, statement, logcpm, unit_table, stage_contrast,
@@ -128,13 +144,20 @@ def communication_test(ctx, dataset, regions, classes, contrast, statement, logc
     ut = unit_table(dataset)
     if ut is None:
         return None, "no unit table"
-    rows = []
+    rows, lev = [], {}
+
+    def get(reg, cls, kind):  # each class's ligand or receptor levels once per claim
+        if (reg, cls, kind) not in lev:
+            lc = logcpm(dataset, reg, cls)
+            lev[reg, cls, kind] = None if lc is None else (lc, levels(lc, pairs[kind]))
+        return lev[reg, cls, kind]
+
     for reg in regions:
         for s, r in class_pairs(classes, available_classes(dataset, reg)):
-            ls, lr = logcpm(dataset, reg, s), logcpm(dataset, reg, r)
-            if ls is None or lr is None:
+            gs, gr = get(reg, s, "ligand"), get(reg, r, "receptor")
+            if gs is None or gr is None:
                 continue
-            score, n_pairs = unit_score(ls, lr, pairs)
+            score, n_pairs = unit_score(gs[0], gr[0], pairs, gs[1], gr[1])
             if score is None:
                 continue
             if contrast == stage_contrast:

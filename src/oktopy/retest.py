@@ -815,7 +815,9 @@ def _test_claim(ctx, dataset, sigs, claim=None):
                     and "is_top" in df and not bool(df.is_top.any())):
                 res["outcome"], res["note"] = "direction_only", res["note"] + "; more DEGs than average, not the most"
             return [res]
-    if (COMM_ON and ctx.test_template == "communication_liana" and con not in ("within", "sex", "not_available", "")):
+    # a communication claim that names genes keeps its gene test (communication_genes, below)
+    if (COMM_ON and ctx.test_template == "communication_liana" and (sigs is None or sigs.empty)
+            and con not in ("within", "sex", "not_available", "")):
         from oktopy import communication
         stmt = str(getattr(claim, "statement", "")) if claim is not None else ""
         parts, how = [], ""

@@ -222,3 +222,9 @@ def test_specific_share_reads_the_claim_not_chance():
     assert r["effect"] > 0.9 and r["z"] > 0
     shared = {c: de(g, [0.01 if i < 40 else 0.9 for i in range(4000)], 1.0) for c in "ABC"}
     assert landscape.specific_share(shared, rng)["z"] < 0
+
+
+def test_landscape_metrics_without_tables():
+    rng = np.random.default_rng(0)
+    assert landscape.share_down({}) is None and landscape.top_class({}, "A") is None
+    assert landscape.specific_share({}, rng) is None

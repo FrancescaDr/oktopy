@@ -9,10 +9,10 @@ tested and rated exactly as by 0.7.0 (rating rules stay 2.2.0).
   but lists no genes is tested as a donor signature score on the named MSigDB-style sets (5 to 500 genes, kind
   `pathway_genes`, signature `geneset:<sets>`). `oktopy genesets suggest` proposes sets for each claim from its
   statement, `oktopy genesets check` checks the mapping file. Claims with their own genes keep them.
-- Cell-cell communication (`[tests] communication = true`, or a table with `resource`): a ligand-receptor claim is
-  tested per unit as the mean z-scored ligand and receptor expression of the pairs it names (from the LIANA
-  consensus resource; a complex takes its lowest subunit), between groups or along the stage
-  (`template_used` = `communication_lr`).
+- Cell-cell communication (`[tests] communication = true`, or a table with `resource`): a ligand-receptor claim that
+  names no genes (one that does keeps its gene test) is tested per unit as the mean z-scored ligand and receptor
+  expression of the pairs it names (from the LIANA consensus resource; a complex takes its lowest subunit), between
+  groups or along the stage (`template_used` = `communication_lr`).
 - DE landscape (`[tests] landscape = true` plus `claims/landscape.tsv`): claims about the number, share or overlap
   of DE genes per class are tested from the DE cache (`specific_share` against one half, `top_class`,
   `share_down`, `overlap`; `de_landscape`, a pattern template).

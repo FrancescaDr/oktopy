@@ -93,6 +93,8 @@ def specific_share(tables, rng):
 
 
 def top_class(tables, target):
+    if not tables:
+        return None
     n = {c: len(_deg(t)) for c, t in tables.items()}
     tot = sum(n.values())
     if target not in n or tot < 10 or len(n) < 2:
@@ -106,6 +108,8 @@ def top_class(tables, target):
 
 
 def share_down(tables):
+    if not tables:
+        return None
     lfc = pd.concat([t.loc[sorted(_deg(t)), "logFC"].astype(float) for t in tables.values()])
     if len(lfc) < 10:
         return None
