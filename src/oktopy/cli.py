@@ -29,6 +29,8 @@ Re-tests, rating, store
   atlas       the browsable atlas page of the store (reports/atlas.html); --public --db STORE for a release
   manuscripts each paper's text with its claims highlighted and rated (reports/papers/); --fetch: licences and
               openly licensed full texts (Europe PMC); --public --db STORE --out DIR for a release
+Drug candidates
+  repurpose   drug candidates from the findings that hold (results/repurpose/); [repurpose] efo; owner-only in atlases
 Robustness
   registry    validate the method registry (oktopy/methods.toml); --md OUT writes it as a page
   calibrate   de|sets|scores|composition|state|summary DATASET...: null checks of the current tests (results/robustness/)
