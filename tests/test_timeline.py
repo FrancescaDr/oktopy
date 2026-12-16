@@ -42,7 +42,7 @@ def test_new_repeat_codiscovered_and_contradiction():
     assert st == {"a-1": "new", "b-1": "repeat", "b-2": "new", "c-1": "co_discovered", "d-1": "new", "d-2": "new"}
     r = rows.set_index("claim_id")
     assert r.loc["b-1", "repeat_of"] == "a-1" and r.loc["c-1", "co_with"] == "b-2"
-    assert r.loc["d-1", "contradicts"] == "a-1"
+    assert r.loc["d-1", "contradicts"] == "a-1;b-1"  # both earlier SPP1-up claims
     studies = tl.study_table(rows, order, DATES, {}).set_index("paper")
     assert studies.loc["b2020", "repeats"] == 1 and studies.loc["b2020", "repeats_confirmed"] == 1
     assert studies.loc["b2020", "novel_not_holding"] == 1 and studies.loc["b2020", "contribution"] == 0

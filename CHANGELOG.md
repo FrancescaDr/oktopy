@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased 0.10.0
+
+- Study timeline and blind spots (`oktopy timeline`, `oktopy.timeline`, atlas tab "Timeline"): papers in publication
+  order (curated `inventory/publication_dates.tsv` or `--dates`, else the year; same-date papers are concurrent); each
+  claim new, co-discovered or a repeat of an earlier claim (same consensus statement and direction, or same cell
+  class + genes/process + direction + claim family; `claims/claim_equivalence.tsv` settles any pair), and the earlier
+  claims it contradicts. Per study: new claims by outcome, repeats and whether they hold, contradictions, and a
+  contribution score (new findings x verdict weight x certainty weight, `[timeline]` weights). Figures: knowledge
+  curve, one bar per study, saturation with a trend. Blind spots: coverage matrix (cell class x species/model x
+  modality x region, case/control donors), sex/stage/ancestry, claims untested for lack of data, and a ranked list of
+  missing datasets with what each would add. Human and each species apart; ratings unchanged. Outputs in
+  `results/timeline/`; the atlas reads them (or `$OKTOPY_TIMELINE_DIR`); `--public` pages read
+  `timeline_public.json` (no private papers or datasets).
+
 ## 0.9.0 (2026-12-15)
 
 Why each claim is untested, and tests for subpopulations and within-group comparisons. A project that changes no
