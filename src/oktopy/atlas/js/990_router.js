@@ -43,4 +43,10 @@ qin.addEventListener("input", () => {
 sres.addEventListener("click", e => { const t = e.target.closest("[data-go]"); if (t) { location.hash = t.dataset.go; sres.style.display = "none"; qin.value = ""; } });
 document.addEventListener("click", e => { if (!e.target.closest(".search")) sres.style.display = "none"; });
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => rerender());
+function drawNav() {
+  const papersHref = !D.manuscripts && D.papers_href ? D.papers_href : null;
+  document.getElementById("nav").innerHTML = NAV.filter(n => !n.off).sort((a, b) => a.o - b.o)
+    .map(n => `<a data-v="${esc(n.v)}" href="${esc(n.v === "papers" && papersHref ? papersHref : n.href || "#" + n.v)}">${esc(n.label)}</a>`).join("");
+}
+drawNav();
 route();

@@ -6,9 +6,13 @@ const NOUN = F.noun || "atlas", NOUN_C = NOUN[0].toUpperCase() + NOUN.slice(1); 
 if (D.genes_cols) { const c = D.genes_cols, ks = Object.keys(c); D.genes = c.gene.map((_, i) => Object.fromEntries(ks.map(k => [k, c[k][i]]))); delete D.genes_cols; }
 for (const [k, v] of Object.entries({prog: [], comp: [], region: [], spec: [], gen: [], het: [], themes: [], genes: [], gsea: [],
   anat: [], sites: {}, programmes: {}, links: {}, background: [], statements: [], relations: [], cell_order: ["ALL"]})) if (D[k] == null) D[k] = v;
+// the tabs: each page file may add its own with navAdd(view, label, order, hidden); the router draws them in order
+const NAV = [];
+function navAdd(v, label, o, off = false, href = null) { NAV.push({v, label, o, off: !!off, href}); }
 const NAV_OFF = {summary: !D.synthesis, programmes: !D.prog.length, consensus: !D.statements.length, papers: !(D.manuscripts || D.papers_href), regions: !(D.region || []).length};
-if (!D.manuscripts && D.papers_href) document.getElementById("navpapers").href = D.papers_href;
-document.querySelectorAll("#nav a").forEach(a => { if (NAV_OFF[a.dataset.v]) a.style.display = "none"; });
+[["home", "Home", 10], ["summary", "Story", 20], ["consensus", "Consensus", 30], ["claims", "Claims", 40], ["papers", "Papers", 50],
+ ["datasets", "Datasets", 60], ["cells", "Cell types", 70], ["genes", "Genes", 80], ["programmes", "Programmes", 90], ["regions", "Regions", 100],
+ ["overview", "Overview", 150], ["methods", "Methods", 170], ["ask", "Ask", 180], ["graph", "Graph", 190]].forEach(([v, l, o]) => navAdd(v, l, o, NAV_OFF[v]));
 const GCONS = D.gene_contrasts || [], geneState = {con: (D.gene_contrasts || [])[0]?.code || null};  // pooled DE per comparison (oktopy atlas gene_meta)
 const CASES = F.disease || "cases", MAIN = F.main_contrast || "case_vs_control";
 // ------------------------------------------------------------------ indexes
