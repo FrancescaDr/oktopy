@@ -120,4 +120,16 @@ if (run(`EXPS.length`)) {
   }
   expOk = true;
 }
-console.log("ok " + checks + (expOk ? " experiments ok" : ""));
+// donor metadata (oktopy.donors): the Datasets page's donor table and each dataset page's panel per diagnosis group
+let donOk = false;
+const donDs = run(`Object.keys(D.donors || {})`);
+if (donDs.length) {
+  run(`location.hash = "#datasets"; route();`);
+  ok(!run(`DCFG.table.length`) || main().includes("<h2>Donor metadata</h2>"), "the Datasets page shows the donor table");
+  for (const d of donDs.slice(0, 5)) {
+    run(`location.hash = "#dataset/" + ${JSON.stringify(d)}; route();`);
+    ok(main().includes("Donors: what this dataset reports"), "dataset " + d + " shows its donor metadata");
+  }
+  donOk = true;
+}
+console.log("ok " + checks + (expOk ? " experiments ok" : "") + (donOk ? " donors ok" : ""));

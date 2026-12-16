@@ -28,6 +28,9 @@ config/project.toml [atlas], all optional:
   extras                         "module:function(data, public)" returning tables a project adds (composition,
                                  programmes, regions, specificity, genetics, genes, pathways; see the template)
   out                            output path (default reports/atlas.html)
+  [atlas.donors]                 the donor metadata of the dataset pages and the Datasets page (oktopy.donors):
+                                 labels {column: label}, hide [columns never shown], table [columns of the
+                                 Datasets page's donor table; default the columns that at least two datasets report]
 The engine's page shows the biology sections only when a project's extras provide their tables.
 
 Optional inputs the page picks up when they exist (none: nothing added):
@@ -210,7 +213,7 @@ def data(db, public=False):
         public=bool(public), links={"question_form": question_form()} if public else {},
         kg=knowledge_graph(db, public), **species_split(), **synthesis_data(db), **groups_data(db),
         **umaps_data(s["datasets"]), **celltypes_data(s["datasets"]), **manuscripts_data(db, public),
-        **untested_data(), **experiments_data(db))
+        **untested_data(), **experiments_data(db), **donors_data(db))
 
 
 def gene_meta(datasets, contrasts, named=(), top=120, labels=None):
@@ -286,6 +289,28 @@ def untested_data():
         return {}
     t = pd.read_csv(f, sep="\t", dtype=str).fillna("")
     return {"untested": {r.claim_id: [r.category, r.reason] for r in t.itertuples()}}
+
+
+def donors_data(db):
+    """What each dataset reports about its donors (store table donor_meta, oktopy.donors), as
+    {"donors": {dataset: [[column, kind, {group: [summary, n, n_missing]}], ...]}, "donor_cfg": {labels, table}};
+    nothing when the store has no such table."""
+    con = sqlite3.connect(db)
+    have = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    t = pd.read_sql("SELECT * FROM donor_meta", con) if "donor_meta" in have else pd.DataFrame()
+    con.close()
+    conf = ATLAS.get("donors", {})
+    hide = set(conf.get("hide", []))
+    t = t[~t.column.isin(hide) & t.kind.ne("many")] if len(t) else t
+    if not len(t):
+        return {}
+    out = {}
+    for (ds, col), g in t.groupby(["dataset", "column"], sort=False):
+        out.setdefault(ds, []).append([col, g.kind.iloc[0], {r.grp: [r.summary, int(r.n), int(r.n_missing)]
+                                                             for r in g.itertuples()}])
+    reported = t.drop_duplicates(["dataset", "column"]).column.value_counts()
+    table = [c for c in conf.get("table", []) if c not in hide] or [c for c in t.column.unique() if reported[c] >= 2]
+    return {"donors": out, "donor_cfg": {"labels": dict(conf.get("labels", {})), "table": table}}
 
 
 def experiments_data(db):

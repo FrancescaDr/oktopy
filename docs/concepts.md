@@ -194,8 +194,14 @@ verdict; the multiverse can lower certainty where a project switches it on:
 
 `oktopy store` builds `results/store/claim_store.sqlite`: claims with their structure (subject, predicate, contrast,
 context) and rating, datasets and donor groups, every test (`claim_dataset`), signatures, papers, relations between
-claims, consensus statements, reference knowledge, questions, experiments (`experiment`, `experiment_claim`) and
-vocabularies. Run it, then `oktopy rating`, then
+claims, consensus statements, reference knowledge, questions, experiments (`experiment`, `experiment_claim`), donor metadata (`donor_meta`) and
+vocabularies.
+
+`donor_meta` (`oktopy.donors`) summarises what each dataset reports about its donors, for all donors and per
+diagnosis group: the donor-level columns of `config/harmonise.toml` `obs` (sex, age, the stage column) and its
+`donor_extras`, read from the cell obs of each harmonised file. Counts per value for categories and for numbers with
+few values (stages, scores), otherwise median and range; never a donor's row. The atlas shows them on each dataset
+page and in a table on the Datasets page; the rating does not read them. Run it, then `oktopy rating`, then
 `oktopy store` again to load the ratings.
 
 - **Knowledge graph** (`oktopy.kg`): the store as nodes (claims, genes, cell types, regions, datasets, papers,

@@ -57,6 +57,7 @@ def _smoke_atlas(page, tmp_path):
     smoke = Path(__file__).parent / "atlas_smoke.js"
     r = subprocess.run([node, str(smoke), str(page)], capture_output=True, text=True)
     assert r.returncode == 0 and r.stdout.startswith("ok"), r.stdout[-2000:] + r.stderr[-4000:]
+    assert "donors ok" in r.stdout, "the dataset pages show no donor metadata (oktopy.donors)"
     s = page.read_text()
     i = s.index("const D = ") + len("const D = ")
     d, n = json.JSONDecoder().raw_decode(s[i:])

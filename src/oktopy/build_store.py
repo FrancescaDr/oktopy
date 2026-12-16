@@ -3,7 +3,7 @@
 Inputs (git): claims/claims.yaml, claims/experiments.yaml (optional), claims/contexts.tsv, claims/vocab/*.tsv (optional), claims/structure_overrides.tsv,
   claims/consensus_statements.tsv, claims/source_discrepancies.tsv, claims/claim_evidence.tsv, claims/signatures_all.tsv.gz,
   inventory/papers.tsv, inventory/cohorts.yaml (curated cohort context: ancestry, brain bank, sampling).
-Inputs (lustre): harmonised/<dataset>_donors.tsv, results/tests/{internal,internal_gwas,cross,cross_gwas}/*.tsv.
+Inputs (lustre): harmonised/<dataset>_donors.tsv (and the donor_extras columns of harmonised/<dataset>.h5ad, oktopy.donors), results/tests/{internal,internal_gwas,cross,cross_gwas}/*.tsv.
 Outputs:
   claims/store/claim_structure.tsv        derived subject / predicate / contrast / context per claim (review this)
   claims/store/claims_contextualised.jsonl one self-contained record per claim (for AI retrieval)
@@ -31,6 +31,7 @@ import yaml
 
 from oktopy import config as cfg
 from oktopy import contrasts as _contrasts
+from oktopy import donors as _donors
 from oktopy import groups, synthesis
 from oktopy.contexts import CONTRAST_LABELS
 
@@ -587,6 +588,7 @@ def main():
                                 labels=labels)
         grp_tables.update(claim_group=cg, claim_group_diff=cd)
     exp_tables = load_experiments(full, problems)
+    donor_meta = _donors.load(H, ROOT)  # what each dataset reports about its donors, per diagnosis (never rated)
     syn_tables = {}
     if syn is not None:  # [synthesis]: statements over groups of claims, strata, landing narrative (docs/synthesis.md)
         res = synthesis.build(syn, ROOT, full, tests[["claim_id", "dataset", "outcome"]], datasets)
@@ -623,7 +625,7 @@ def main():
     tables = dict(claim=full, dataset=datasets, donor_group=donor_groups, source=sources,
                   claim_dataset=tests, claim_summary=ev_sum, claim_relation=rel, consensus_statement=stmts,
                   signature=sig_meta, claim_signature=sig_claim, signature_gene=sig_gene,
-                  source_discrepancy=disc, question=load_questions(), background=load_background(), **exp_tables, **syn_tables, **grp_tables)
+                  source_discrepancy=disc, question=load_questions(), background=load_background(), donor_meta=donor_meta, **exp_tables, **syn_tables, **grp_tables)
     for k in ("regions", "cell_types", "diseases", "assays", "organisms"):
         tables[f"vocab_{k}"] = _read_tsv(VOCAB / f"{k}.tsv", VOCAB_COLS)
     tables["vocab_contrasts"] = pd.DataFrame([dict(code=k, kind=v[0], case_group=v[1], reference_group=v[2])

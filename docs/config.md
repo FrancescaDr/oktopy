@@ -87,6 +87,10 @@ file system all nodes can read; keep the project folder (config, claims, code) i
 (`[{label, title, text, href}]` cards), `graph_start` (node ids), `template` (a page of the project's own), `extras`
 (`"module:function"` adding tables), `out` (default `reports/atlas.html`).
 
+`[atlas.donors]`: the donor metadata of the dataset pages and the Datasets page. `labels` (`[atlas.donors.labels]`,
+column = label), `hide` (columns never shown, e.g. pairing ids), `table` (the columns of the Datasets page's donor
+table; default the columns that at least two datasets report).
+
 ### `[server]`
 `instructions` (a file next to `project.toml`) and `examples` (ids quoted in the tool descriptions: a claim, gene,
 cell type, region, dataset, paper of this store).
@@ -127,7 +131,7 @@ there matches nothing). `[stage]`: `name`, `columns` (the first with values is t
 
 ## `config/harmonise.toml`
 `obs` (cell metadata every harmonised dataset carries), `donor_extras` (more donor-level columns for the unit
-table), `regions`, `diseases`, `cell_classes` (with `Unknown`), `sorted_classes` (classes tested on sorted nuclei in
+table and the atlas's donor metadata), `regions`, `diseases`, `cell_classes` (with `Unknown`), `sorted_classes` (classes tested on sorted nuclei in
 datasets mixing sorted and unsorted nuclei), `[markers]` (canonical genes per class, at least 2 detected), and
 `[labelling]`: a two-step call (lineage, then neuron subtype: `neuron_subtypes`, `pan_neuronal`, `subtype_min_z`,
 `precedence`; leave empty for a one-step call), `min_raw`, `[labelling.region_only]` (classes plausible only in some

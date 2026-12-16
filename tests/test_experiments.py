@@ -240,6 +240,18 @@ def test_release_diff_reports_a_converted_claim_as_moved(store_db, tmp_path):
     assert "moved to experiment `smith2024-E03`" in (tmp_path / "out" / "CHANGES.md").read_text()
 
 
+def test_a_public_release_drops_the_experiments_of_private_papers(store_db, tmp_path):
+    from oktopy import release
+    db = tmp_path / "public.sqlite"
+    shutil.copy(store_db, db)
+    con = sqlite3.connect(db)
+    removed = release.make_public(con, [], ["smith2024"])
+    left = {r[0] for r in con.execute("SELECT paper FROM experiment")}
+    links = con.execute("SELECT count(*) FROM experiment_claim WHERE claim_id LIKE 'smith2024-%'").fetchone()[0]
+    con.close()
+    assert removed["experiments of private papers"] == 3 and left == {"jones2025"} and links == 0
+
+
 # ---------------------------------------------------------------- 10. atlas
 def test_atlas_shows_experiments(store_db, tmp_path):
     node = shutil.which("node")

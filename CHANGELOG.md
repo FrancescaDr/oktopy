@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased: experiments (0.7.0+experiments)
+## Unreleased: experiment records and donor metadata (0.7.0+experiments)
 
 Experiments: the orthogonal wet-lab experiments (in situ hybridisation, immunostaining, RT-qPCR, western blot, cell
 or animal models) that a paper's authors ran to check its sequencing claims, stored as records linked to those
@@ -32,6 +32,13 @@ project without experiment files is built and rated exactly as by 0.7.0.
   (assay, targets, donors per group, unit of analysis with a warning when unclear or at most 4 donors per group,
   tissue, result, statistic, a link to the figure, quote, notes); a section on the gene pages; `#claim/<former id>`
   opens the claim at its experiment; search and "Ask" include the records.
+- Donor metadata (`oktopy.donors`, store table `donor_meta`): what each dataset reports about its donors, for all
+  donors and per diagnosis group, from the donor-level `obs` columns and the `donor_extras` of
+  `config/harmonise.toml` (read from each harmonised file's cell obs). Counts per value for categories, stages and
+  scores, otherwise median and range; aggregates only. The atlas shows a "Donors: what this dataset reports" panel on
+  each dataset page and a donor table on the Datasets page (`[atlas.donors]` labels, hide, table). Not read by the
+  rating.
+- Public release: experiment records of private papers are removed with the papers' claims.
 - Worked example: four experiments (one confirms, one contradicts, one not significant, one converted from a
   former imaging claim). Skill: how to extract experiments (`references/extraction.md` section 9).
 

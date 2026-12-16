@@ -136,6 +136,7 @@ a.cite,span.cite{display:inline-block;font-size:11.5px;padding:0 6px;border-radi
 .xhead{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.xhead .badge{margin-left:auto}
 .xdon{font-size:20px;margin:4px 0 2px;font-family:var(--serif, inherit)}.xflag{font-size:13px;color:var(--crit);margin:2px 0 4px}
 .xmoved{border-left:3px solid var(--accent);padding:4px 10px;margin:6px 0}
+.dontab td,.dontab th{vertical-align:top;font-size:12.5px;padding:4px 8px}.dontab td:first-child{white-space:nowrap}.tblwrap{overflow-x:auto}
 .empty{color:var(--muted);padding:18px 0}
 .grph td{background:var(--accent-soft);border-top:2px solid var(--line, #ddd)}
 .pill{display:inline-flex;align-items:center;gap:4px;padding:1px 7px;border-radius:2px;background:var(--accent-soft);color:var(--accent);font-size:12px;font-weight:500}
@@ -1476,10 +1477,28 @@ function ratingPanel(c) {
   ${c.scope_tested ? `<h3>Scope of validity</h3><div class="sub">Tested in: ${esc(c.scope_tested)}<br>In the claimed direction in: ${esc(c.scope_held || "none")}${c.caveats ? `<br>Caveat: ${esc(c.caveats)}` : ""}</div>` : ""}</section>`;
 }
 // --- datasets
+// donor metadata (oktopy.donors): what each dataset reports about its donors, per diagnosis group; never rated
+const DON = D.donors || {}, DCFG = D.donor_cfg || {labels: {}, table: []};
+const donLabel = c => DCFG.labels[c] || c.replace(/_/g, " ");
+const donCell = x => x ? `${esc(x[0]).replace(/; /g, " · ")}${x[2] ? ` <span class="sub">(${x[2]} not reported)</span>` : ""}` : `<span class="sub">–</span>`;
+function donorSection(id) {
+  const rows = DON[id]; if (!rows || !rows.length) return "";
+  const grp = ["all", ...new Set(rows.flatMap(r => Object.keys(r[2])).filter(g => g !== "all"))];
+  return `<section class="card"><h2>Donors: what this dataset reports</h2><div class="sub">Per diagnosis group, from the dataset's own metadata; counts are donors.</div>
+  <table class="dontab"><thead><tr><th></th>${grp.map(g => `<th>${g === "all" ? "All donors" : esc(g)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr><td><b>${esc(donLabel(r[0]))}</b></td>${grp.map(g => `<td>${donCell(r[2][g])}</td>`).join("")}</tr>`).join("")}</tbody></table></section>`;
+}
+function donorTable(list) {
+  const cols = DCFG.table.filter(c => list.some(d => (DON[d.dataset] || []).some(r => r[0] === c)));
+  if (!cols.length) return "";
+  const get = (d, c) => ((DON[d.dataset] || []).find(r => r[0] === c) || [])[2]?.all;
+  return `<section class="card"><h2>Donor metadata</h2><div class="sub">What each dataset reports about all its donors; open a dataset for the numbers per diagnosis group.</div>
+  <div class="tblwrap"><table class="dontab"><thead><tr><th>Dataset</th><th>Donors</th>${cols.map(c => `<th>${esc(donLabel(c))}</th>`).join("")}</tr></thead><tbody>${list.map(d => `<tr data-href="#dataset/${enc(d.dataset)}"><td>${esc(d.label || d.cohort)}</td><td>${d.n_donors}</td>${cols.map(c => `<td>${donCell(get(d, c))}</td>`).join("")}</tr>`).join("")}</tbody></table></div></section>`;
+}
 const dsCards = list => `<div class="grid4">${list.map(d => { const ev = (EV_D[d.dataset] || []).filter(e => e.role === "replication" && e.o !== "not_testable"); const rep = ev.filter(e => e.o === "reproduced").length;
     return `<div class="ccard" data-href="#dataset/${enc(d.dataset)}">${umapCanvas(d.dataset, 200, 150)}<div class="n">${esc(d.label || d.cohort)}</div>${GRPD.attrs?.[d.dataset]?.model ? `<div class="sub">${esc(GRPD.attrs[d.dataset].model)}</div>` : ""}<div class="sub">${esc(split(d.regions).join(", "))}</div><div class="sub">${d.n_donors} donors · ancestry ${esc(d.ancestry_basis === "not_reported" ? "not reported" : d.ancestry_basis)}</div><div class="sub">${ev.length} tests of other claims, ${pct(rep, ev.length)}% reproduced</div></div>`; }).join("")}</div>`;
 pages.datasets = () => `<h1>Datasets</h1><p class="lead">The ${D.datasets.length} harmonised ${esc(F.dataset_kind || "single-nucleus")} datasets: what they sampled, who the donors are, and how the published claims fared in each.</p>
   <section class="card">${landscape()}</section>
+  ${donorTable(D.datasets)}
   ${SPLIT ? SPECIES.map(sp => { const l = D.datasets.filter(d => spOfD(d) === sp); return l.length ? `<div class="spband"><h2>${spPill(sp)}${l.length} datasets</h2></div>${dsCards(l)}` : ""; }).join("") : dsCards(D.datasets)}`;
 const dsState = {o: ""};
 const dcf = {...CF0}; let dcfFor = "";  // the dataset page's own claim filters: they never change the Claims page's
@@ -1503,6 +1522,7 @@ pages.dataset = id => {
     ${d.cohort_notes ? `<dt>Notes</dt><dd>${esc(d.cohort_notes)}</dd>` : ""}</dl></div>
   <div><h2>Donors by diagnosis</h2>${hbars(Object.entries(by).map(([k, v]) => ({label: k, v, color: css("--accent")})), {width: 420, labelW: 90, positive: true, axis: "donors"})}
   <h2 style="margin-top:14px">Other studies' claims tested here</h2>${outLegend(["reproduced", "direction_only", "not_reproduced", "contradicted"])}${stacked([{label: `${inf.length} informative tests`, segs: ["reproduced", "direction_only", "not_reproduced", "contradicted"].map(k => ({n: n[k] || 0, color: OUT[k][1], label: OUT[k][0]}))}], {width: 480, labelW: 130})}</div></div></section>
+  ${donorSection(id)}
   ${umapSection(id)}
   ${annotationSection(id)}
   ${speciesSection(id)}
