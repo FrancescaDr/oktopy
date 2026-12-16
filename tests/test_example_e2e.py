@@ -57,6 +57,11 @@ def _smoke_atlas(page, tmp_path):
     smoke = Path(__file__).parent / "atlas_smoke.js"
     r = subprocess.run([node, str(smoke), str(page)], capture_output=True, text=True)
     assert r.returncode == 0 and r.stdout.startswith("ok"), r.stdout[-2000:] + r.stderr[-4000:]
+    # every route in a real DOM (jsdom), with the UMAP controls checked, where jsdom can be found (NODE_PATH)
+    if subprocess.run([node, "-e", "require.resolve('jsdom')"], capture_output=True).returncode == 0:
+        h = Path(__file__).parent / "js" / "atlas_harness.cjs"
+        r = subprocess.run([node, str(h), str(page), "--max", "10"], capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout[-4000:] + r.stderr[-2000:]
     s = page.read_text()
     i = s.index("const D = ") + len("const D = ")
     d, n = json.JSONDecoder().raw_decode(s[i:])

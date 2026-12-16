@@ -150,7 +150,8 @@ def test_atlas_script_has_no_repeated_top_level_names():
     import re
     from pathlib import Path
     import oktopy
-    t = (Path(oktopy.__file__).parent / "atlas_template.html").read_text()
+    from oktopy.atlas import template_text
+    t = template_text()
     js = t[t.index("<script>") + 8:t.rindex("</script>")]
     names, depth, i, n = collections.Counter(), 0, 0, len(js)
     decl = re.compile(r"(?:const|let|var)\s+([A-Za-z_$][\w$]*)|(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)|class\s+([A-Za-z_$][\w$]*)")

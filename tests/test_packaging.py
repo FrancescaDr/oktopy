@@ -34,5 +34,5 @@ def test_package_data_globs_cover_the_data():
     missed = [f for f in rel if not any(fnmatch.fnmatch(f, g) or fnmatch.fnmatch(f, g.replace("/**/", "/"))
                                         for g in globs)]
     assert not missed, missed
-    for f in ("de_cache.R", "de_sensitivity.R", "atlas_template.html", "methods.toml"):
-        assert any(fnmatch.fnmatch(f, g) for g in globs), f
+    for f in ("de_cache.R", "de_sensitivity.R", "atlas/shell.html", "atlas/js/010_core.js", "atlas/css/000_core.css", "methods.toml"):
+        assert any(fnmatch.fnmatch(f, g) or fnmatch.fnmatch(f, g.replace("/**/", "/")) for g in globs), f

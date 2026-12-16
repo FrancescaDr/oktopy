@@ -54,7 +54,21 @@ from oktopy import kg
 
 ROOT = cfg.REPO
 ATLAS = cfg.CONFIG.get("atlas", {})
-TEMPLATE = Path(__file__).with_name("atlas_template.html")
+PARTS = Path(__file__).with_name("atlas")  # the page in parts: shell.html, css/*.css and js/*.js, joined in name order
+
+
+def template_text(template=None):
+    """The page template: a project's own file ([atlas] template) or the parts under oktopy/atlas joined into one
+    self-contained HTML file (CSS files into the <style>, script files into the one <script>, each in name order)."""
+    if template is not None:
+        return Path(template).read_text()
+    css = "".join(f.read_text() for f in sorted((PARTS / "css").glob("*.css")))
+    js = "".join(f.read_text() for f in sorted((PARTS / "js").glob("*.js")))
+    shell = (PARTS / "shell.html").read_text()
+    return shell.replace("@@CSS@@\n", css, 1).replace("@@JS@@\n", js, 1)
+
+
+TEMPLATE = None  # default: template_text() joins the parts
 FIELD_KEYS = ("title", "headline", "lead", "crumb", "disease", "case_label", "scope", "examples", "ask_placeholder",
               "stop_words", "region_groups", "region_group_of", "key_findings", "graph_start", "regions_label",
               "dataset_kind", "data_note", "organ", "brand", "noun")
@@ -475,9 +489,9 @@ def groups_data(db):
     return {"groups": out} if out else {}
 
 
-def render(d, template=TEMPLATE):
+def render(d, template=None):
     f = d.get("field", {})
-    page = Path(template).read_text()
+    page = template_text(template)
     page = page.replace("__TITLE__", _html.escape(f.get("title", "Claim atlas")))
     page = page.replace("__BRAND__", _html.escape(f.get("brand", f.get("title", "Claim atlas"))))
     return page.replace("/*__DATA__*/null", json.dumps(d, separators=(",", ":"), default=str))
