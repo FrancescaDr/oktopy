@@ -323,13 +323,14 @@ class Lookup:
         self.cache, self.offline, self.refresh, self.delay = Path(cache), offline, refresh, delay
         self.transport = transport or self._http
         self.calls, self.misses, self._last = 0, 0, {}
+        self.fails, self.down = {}, set()  # consecutive failures per host; hosts given up on for this run
 
     def _http(self, method, url, body=None):
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(url, data=data, method=method, headers={
             "User-Agent": USER_AGENT, "Accept": "application/json",
             **({"Content-Type": "application/json"} if data else {})})
-        for attempt in range(4):
+        for attempt in range(3):
             try:
                 with urllib.request.urlopen(req, timeout=90) as r:
                     return json.loads(r.read().decode())
@@ -340,7 +341,7 @@ class Lookup:
                         return json.loads(e.read().decode())
                     except Exception:  # noqa: BLE001
                         return {"error": str(e)}
-                time.sleep(3 * 2 ** attempt)
+                time.sleep(2 * 2 ** attempt)
         return None
 
     def get(self, api, method, url, params=None, body=None):
@@ -354,12 +355,21 @@ class Lookup:
             self.misses += 1
             return None
         host = urllib.parse.urlparse(url).netloc
+        if host in self.down:
+            self.misses += 1
+            return None
         wait = self.delay - (time.time() - self._last.get(host, 0))
         if wait > 0:
             time.sleep(wait)
         resp = self.transport(method, url, body)
         self._last[host] = time.time()
         self.calls += 1
+        bad = resp is None or (isinstance(resp, dict) and (resp.get("error") or resp.get("errCode")))
+        self.fails[host] = self.fails.get(host, 0) + 1 if bad else 0
+        if self.fails[host] >= 3:  # three failed requests in a row: skip this service for the rest of the run
+            print(f"repurpose: {host} is not answering; its lookups are left empty (rerun later to fill them)",
+                  file=sys.stderr)
+            self.down.add(host)
         if resp is not None and not (isinstance(resp, dict) and (resp.get("error") or resp.get("errCode") or resp.get("errors"))):
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_text(json.dumps({"request": {"method": method, "url": url, "body": body}, "response": resp}))
@@ -678,7 +688,7 @@ def run(db, out, s, lk=None, survey=None, log=print):
                 model_terms=list(model_terms), species=list(sp), n_items=len(items), n_targets=len(targets),
                 n_targets_mapped=int(targets.ensembl_id.notna().sum()), n_candidates=len(cand), n_worsen=len(worsen),
                 lookup_top=int(s["lookup_top"]), survey=str(survey) if Path(survey).is_file() else "",
-                caveat=CAVEAT, requests=lk.calls, cache_misses=lk.misses)
+                caveat=CAVEAT, requests=lk.calls, cache_misses=lk.misses, services_down=sorted(lk.down))
     (out / "meta.json").write_text(json.dumps(meta, indent=1))
     log(f"repurpose: {len(cand)} candidates, {len(worsen)} would-worsen, {kn.reached.sum()}/{len(kn)} of the disease's "
         f"own drugs reached; {lk.calls} requests, outputs in {out}")
