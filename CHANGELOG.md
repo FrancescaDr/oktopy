@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased 0.10.0
+## 0.10.0 (2026-12-16)
 
 - Fixes found in the release review: `oktopy translation` read the DE cache with the cell class as it is written in
   the data, while the cache names its files with spaces and brackets replaced, so every class whose name has a space
