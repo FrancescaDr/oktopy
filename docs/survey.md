@@ -12,7 +12,7 @@ oktopy survey [--out DIR] [--datasets DS ...] [--contrasts C ...] [--no-modules]
 
 Needs the analysis environment and, per dataset, the outputs of `oktopy pseudobulk` and `oktopy de-cache`
 (`results/de_cache/<dataset>/{input,de,de_log.tsv}`) and `harmonised/pseudobulk/<dataset>.h5ad`. Run it on a compute
-node; the lung project (26 datasets) takes about TIME_LUNG with 8 processes.
+node; the lung project (26 datasets) takes about 2 minutes with 8 processes.
 
 ## Groups: what is pooled with what
 
@@ -98,6 +98,6 @@ The atlas reads `results/survey/` by default. Override (e.g. a check build from 
 ## Options (`config/project.toml [survey]`, all optional)
 
 `contrasts`, `split_models`, `min_datasets` (2), `fdr` (0.05), `dir_share` (0.75), `i2_high` (0.5), `min_units` (3),
-`exclude_classes` (["Unknown"]), `min_lfc` (0.5), `de_all` (false), `enriched_sort` (default `[rating] enriched_sort`), `de_keep` (150 DEGs per group x
+`exclude_classes` (["Unknown"]), `min_lfc` (0.5), `de_all` (false), `enriched_sort` (default `[rating] enriched_sort`), `de_keep` (60 DEGs per group x
 class x direction on the page), `module_genes` (1500), `module_min_units` (10), `module_min_size` (20),
 `module_min_corr` (0.3), `module_jaccard` (0.15), `module_min_dataset_genes` (3000), `module_max` (12), `dir`.

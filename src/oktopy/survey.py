@@ -39,7 +39,7 @@ config/project.toml [survey], all optional:
   de_all false                      also pool the "ALL" pseudobulk (mixes composition into expression)
   min_units 3                       units per side in a dataset
   exclude_classes ["Unknown"]       never reported
-  de_keep 150                       DEGs per group x class x direction kept for the page (by FDR)
+  de_keep 60                        DEGs per group x class x direction kept for the page (by FDR)
   module_genes 1500, module_min_units 10, module_min_size 20, module_min_corr 0.3, module_jaccard 0.15,
   module_min_dataset_genes 3000, module_max 12                 the module step
   dir                               the folder the atlas reads (default results/survey); also $OKTOPY_SURVEY_DIR or
@@ -62,7 +62,7 @@ from oktopy.meta import bh, dersimonian_laird
 
 OPTS = cfg.CONFIG.get("survey", {})
 DEFAULTS = {"contrasts": None, "split_models": None, "min_datasets": 2, "fdr": 0.05, "dir_share": 0.75,
-            "i2_high": 0.5, "min_units": 3, "exclude_classes": ["Unknown"], "de_keep": 150, "module_genes": 1500,
+            "i2_high": 0.5, "min_units": 3, "exclude_classes": ["Unknown"], "de_keep": 60, "module_genes": 1500,
             "module_min_units": 10, "module_min_size": 20, "module_min_corr": 0.3, "module_jaccard": 0.15,
             "module_min_dataset_genes": 3000, "module_max": 12, "enriched_sort": None,
             "min_lfc": 0.5, "de_all": False}
@@ -653,6 +653,7 @@ def assemble(comp, comp_meta, de, mod_tabs, o):
                          "label": f"{i.label} {'higher' if r.est > 0 else 'lower'}"})
     f = pd.DataFrame(find, columns=FINDING_COLUMNS)
     if len(f):
+        f["k_datasets"], f["k_same_direction"] = f.k_datasets.astype(int), f.k_same_direction.astype(int)
         f["_sp"] = f.species.ne("human")
         f = f.sort_values(["_sp", "species", "model", "kind", "contrast", "region", "fdr"]).drop(columns="_sp")
     tabs["findings"] = f
@@ -728,7 +729,9 @@ def atlas_data(db=None, public=False, d=None):
         if len(t):
             for r in t[["species", "model", "region", "contrast"]].drop_duplicates().itertuples(index=False):
                 groups[tuple(r)] = True
-    glist = sorted(groups, key=lambda g: (g[0] != "human", g[0], g[1], g[3], g[2]))
+    corder = {c: i for i, c in enumerate(params.get("contrasts") or [])}
+    nds = comp[comp.level.eq("dataset")].groupby("region").dataset.nunique().to_dict() if len(comp) else {}
+    glist = sorted(groups, key=lambda g: (g[0] != "human", g[0], g[1], corder.get(g[3], 99), g[3], -nds.get(g[2], 0), g[2]))
     counts = f.groupby(["kind", "verdict"]).size().reset_index(name="n")
     out = {"params": {k: params.get(k, o.get(k)) for k in ("min_datasets", "fdr", "dir_share", "i2_high", "stage",
                                                             "contrasts")},
