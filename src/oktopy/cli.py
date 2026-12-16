@@ -56,7 +56,8 @@ COMMANDS = {"schema": "schema", "merge": "claims", "contexts": "contexts", "sign
             "pseudobulk": "pseudobulk", "de-cache": "de_cache", "de-log": "de_cache:rebuild_main", "tests": "retest", "genesets": "genesets",
             "meta": "claim_meta", "store": "build_store", "rating": "rating", "synthesis": "synthesis", "registry": "registry",
             "calibrate": "calibration", "power": "power", "multiverse": "multiverse", "perturb": "perturbation", "states": "states", "atlas": "atlas",
-            "manuscripts": "manuscripts",
+            "manuscripts": "manuscripts", "celltypes": "celltypes", "datasets-report": "datasets_report",
+            "survey": "survey", "timeline": "timeline", "translation": "translation", "repurpose": "repurpose",
             "release": "release", "serve": "mcp_server", "http": "mcp_http", "config": "config",
             "diff": "release_diff", "linked-data": "linked_data", "audit": "audit",
             "new": "newproject", "example": "example", "run": "runner"}

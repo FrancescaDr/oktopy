@@ -222,7 +222,26 @@ def data(db, public=False):
         public=bool(public), links={"question_form": question_form()} if public else {},
         kg=knowledge_graph(db, public), **species_split(), **synthesis_data(db), **groups_data(db),
         **umaps_data(s["datasets"]), **celltypes_data(s["datasets"]), **manuscripts_data(db, public),
-        **untested_data(db), **evidence_data(db))
+        **untested_data(db), **evidence_data(db), **section_data(db, public))
+
+
+# 0.10 page sections, each in its own module with atlas_data(db, public) -> dict of tables for the page (or {} when the
+# project has not run that step). A module that does not exist yet is skipped; any other error is raised.
+SECTIONS = ("glossary", "celltypes", "datasets_report", "survey", "timeline", "translation", "repurpose")
+
+
+def section_data(db, public=False):
+    out = {}
+    for name in SECTIONS:
+        try:
+            mod = importlib.import_module(f"oktopy.{name}")
+        except ModuleNotFoundError as e:
+            if e.name != f"oktopy.{name}":
+                raise
+            continue
+        if hasattr(mod, "atlas_data"):
+            out.update(mod.atlas_data(db, public) or {})
+    return out
 
 
 def gene_meta(datasets, contrasts, named=(), top=120, labels=None):

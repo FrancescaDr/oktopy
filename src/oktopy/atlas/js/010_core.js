@@ -70,9 +70,11 @@ function divColor(v, max) { if (v == null || isNaN(v)) return css("--untested");
 function signColor(v) { return v < 0 ? css("--neg") : css("--pos"); }
 const tip = (title, rows) => `<b>${esc(title)}</b>` + (rows || []).filter(Boolean).map(r => `<br>${r}`).join("");
 const attr = (t, h) => (t ? ` data-tip="${esc(t)}"` : "") + (h ? ` data-href="${esc(h)}"` : "");
+// a small (i) after a term, opening its entry on the glossary page (#glossary/<term>; oktopy.glossary)
+const info = (term, label) => `<a class="info" href="#glossary/${encodeURIComponent(term)}" title="${label ? String(label).replace(/"/g, "&quot;") : "What does this mean?"}" aria-label="What is ${term.replace(/_/g, " ")}?">i</a>`;
 const VORDER = ["Supported", "Supported (no effect)", "Likely supported", "Partly supported", "No effect", "Inconclusive", "Likely not", "Contradicted", "Untested"];
 const CORDER = ["High", "Moderate", "Low", "Very low"];
-const VCOL = v => /^Likely supported/.test(v) ? "var(--likely)" : /^Likely not/.test(v) ? "var(--unlikely)" : /^Supported/.test(v) ? "var(--good)" : /Partly/.test(v) ? "var(--warn)" : /Contradicted/.test(v) ? "var(--crit)" : /Untested/.test(v) || !v ? "var(--untested)" : "var(--none)";
+const VCOL = v => /^Likely supported/.test(v) ? "var(--likely)" : /^Likely not/.test(v) ? "var(--unlikely)" : /^Supported/.test(v) ? "var(--good)" : /Partly/.test(v) ? "var(--partly)" : /Contradicted/.test(v) ? "var(--crit)" : /Untested/.test(v) || !v ? "var(--untested)" : "var(--none)";
 const certDots = c => { const n = 4 - Math.max(0, CORDER.indexOf(c)); return `<span class="cdots" title="${esc(c || "")} certainty">${[0, 1, 2, 3].map(i => `<i class="${i < n ? "on" : ""}"></i>`).join("")}</span>`; };
 const tierOf = c => `${c.verdict || "Untested"} · ${(c.certainty || "Very low").toLowerCase()}`;
 const ratingBadge = c => `<span class="badge" style="white-space:nowrap"><i style="background:${VCOL(c.verdict)}"></i>${esc(c.verdict || "Untested")}</span> ${certDots(c.certainty || "Very low")}`;
