@@ -8,7 +8,7 @@ says what each setting does and which command reads it.
 | file | what | read by |
 |---|---|---|
 | `config/project.toml` | paths, pipeline, release rules, facts about the field | every command |
-| `config/schema.toml` | the claim schema: required fields, vocabularies, field descriptions | `schema`, `merge`, project tests |
+| `config/schema.toml` | the claim and experiment schemas: required fields, vocabularies, field descriptions | `schema`, `merge`, project tests |
 | `config/contrasts.toml` | which donors are case and reference in each contrast; the stage | `pseudobulk`, `de-cache`, `tests` |
 | `config/harmonise.toml` | the harmonised data schema, cell classes, marker genes, labelling rules | `harmonise`, `pseudobulk`, `tests` |
 | `config/contexts.toml` | how claim text maps to contrasts, cell classes and regions | `contexts`, `store` |
@@ -104,6 +104,18 @@ cell type, region, dataset, paper of this store).
 `required` and `list_fields` (fields that may hold a list), `[vocab]` (allowed values; set `region` and
 `cell_type` for the field and keep the others), `[text]` and `[finding_text]` (field descriptions, written into the
 JSON Schemas). After a change: `oktopy schema`, and give every region code a row in `claims/REGIONS.md`.
+
+`[experiment]` sets the experiment records (`claims/experiments/`, docs/concepts.md section 1):
+
+| key | meaning |
+|---|---|
+| `claim_modalities` | modalities that only experiments may have, never a claim, e.g. `["imaging"]`; default none |
+| `required` | required fields of a record |
+| `[experiment.vocab]` | allowed `assay`, `readout`, `unit_of_analysis`, `tissue_source` and `result` values; regions, cell types and directions use `[vocab]` |
+| `[experiment.text]` | field descriptions, written into `claims/schema/experiment.schema.json` |
+
+Protein and antibody names map to gene symbols in `claims/vocab/target_aliases.tsv` (`alias`, `symbol`, `note`);
+records name targets by symbol, and an alias in `targets` or `counterstain` fails the checks.
 
 ## `config/contrasts.toml`
 `[contrasts.<code>]` with `case` and `ref` tables of conditions on the unit metadata; a unit belongs to a side when

@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased: experiments (0.7.0+experiments)
+
+Experiments: the orthogonal wet-lab experiments (in situ hybridisation, immunostaining, RT-qPCR, western blot, cell
+or animal models) that a paper's authors ran to check its sequencing claims, stored as records linked to those
+claims, shown in the atlas and never rated. No verdict, certainty or score changes: the rating does not read the new
+tables, and a test rates the worked example with and without its experiments and finds every rating equal. A
+project without experiment files is built and rated exactly as by 0.7.0.
+
+- Records: `claims/experiments/<paper_id>.yaml`, ids `<paper_id>-E<nn>`, linked to claims of the same paper
+  (`claims`); fields, vocabularies and rules in `claims/SCHEMA.md` and `config/schema.toml [experiment]` (template
+  defaults; `claim_modalities` lists the modalities only experiments may have). `oktopy schema` writes
+  `claims/schema/experiment.schema.json`; `oktopy merge` checks the records and writes `claims/experiments.yaml`.
+  Protein and antibody names map to gene symbols in `claims/vocab/target_aliases.tsv`.
+- Checks (`oktopy.experiments.check`, run by `oktopy merge`, the project tests and the engine tests): schema and id
+  order; links to existing sequencing claims of the same paper; no experiment stored also as a claim (modality,
+  former claim id, quote, same panel, targets and comparison); a `confirms` or `direction_only` record agrees with
+  its claim in direction and contrast (another grouping only with a "Comparison differs:" note), `contradicts` is
+  opposite, `no_contrast` links no two-group directional claim; targets are gene symbols.
+- Store: tables `experiment` and `experiment_claim` (SQLite, and `claims/store/experiment.tsv`,
+  `experiment_claim.tsv`). Knowledge graph: node type `experiment`, edges `checks`, `measures_gene`, `reports`.
+  MCP: `get_claim` returns the claim's experiments, `search_claims` takes `has_experiment` and `assay`, `gene`
+  lists the experiments that measured the gene.
+- Release diff: a claim id that an experiment replaced (`former_claim_id`) is reported as "moved to experiment
+  <id>", not as removed.
+- Atlas: the Claims page filter "With / Without experimental validation" with an assay filter; one filter bar
+  shared by the Claims page and the dataset pages' "Claims drawn from this dataset" (each page keeps its own
+  filters; the dataset page has no source-dataset select); a ◆ marker on validated claims; cards on the claim page
+  (assay, targets, donors per group, unit of analysis with a warning when unclear or at most 4 donors per group,
+  tissue, result, statistic, a link to the figure, quote, notes); a section on the gene pages; `#claim/<former id>`
+  opens the claim at its experiment; search and "Ask" include the records.
+- Worked example: four experiments (one confirms, one contradicts, one not significant, one converted from a
+  former imaging claim). Skill: how to extract experiments (`references/extraction.md` section 9).
+
 ## 0.7.0 (2026-12-12)
 
 - Contrasts: a numeric range on any unit column (`age = {min = 0.5}`), for model ages and other numbers; before,

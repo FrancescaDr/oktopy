@@ -36,6 +36,8 @@ Optional inputs the page picks up when they exist (none: nothing added):
   results/celltypes/<dataset>.json  marker dot plot and annotation account per dataset (keys: classes, genes, mean,
                                  frac, n_cells, gene_class, annotation)
   claims/untested_reasons.tsv    claim_id, category, reason: why a claim has no test, shown on its page
+The store's experiment tables (oktopy.experiments), when they hold records, add the "Experimental validation" filter
+to the Claims and dataset pages, cards on the claim pages and a section on the gene pages.
 """
 import argparse
 import html as _html
@@ -208,7 +210,7 @@ def data(db, public=False):
         public=bool(public), links={"question_form": question_form()} if public else {},
         kg=knowledge_graph(db, public), **species_split(), **synthesis_data(db), **groups_data(db),
         **umaps_data(s["datasets"]), **celltypes_data(s["datasets"]), **manuscripts_data(db, public),
-        **untested_data())
+        **untested_data(), **experiments_data(db))
 
 
 def gene_meta(datasets, contrasts, named=(), top=120, labels=None):
@@ -284,6 +286,25 @@ def untested_data():
         return {}
     t = pd.read_csv(f, sep="\t", dtype=str).fillna("")
     return {"untested": {r.claim_id: [r.category, r.reason] for r in t.itertuples()}}
+
+
+def experiments_data(db):
+    """The authors' orthogonal experiments (oktopy.experiments), each with the claims it checks, for the claim, gene
+    and claims pages; nothing when the store has none."""
+    con = sqlite3.connect(db)
+    have = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not {"experiment", "experiment_claim"} <= have:
+        con.close()
+        return {}
+    x = pd.read_sql("SELECT * FROM experiment", con)
+    links = pd.read_sql("SELECT * FROM experiment_claim", con)
+    con.close()
+    if not len(x):
+        return {}
+    by = links.groupby("experiment_id").claim_id.apply(list).to_dict()
+    x["claims"] = x.experiment_id.map(lambda i: by.get(i, []))
+    return {"experiments": recs(x.rename(columns={"experiment_id": "id"}))}
+
 
 
 def manuscripts_data(db, public=False):
