@@ -133,6 +133,8 @@ def enrichment_class(v):
         return "none"
     if v.startswith("mixed"):
         return "mixed"
+    if re.search(r"live|viable|dapi", v) and not re.search(r"cd\d+|epcam|tcf21|lin-|lineage|ter119|mesench|epitheli", v):
+        return "none"  # live or viable cells (nuclei) only: no cell-type selection
     return "sorted"
 
 
@@ -157,6 +159,10 @@ def donor_fields(donors, obs_donor=None):
     out = {}
     for f in DONOR_FIELDS:
         out[f] = unit_status(per[f], n) + (n,) if f in per else ("missing", 0, n)
+    if "stage" in per and "disease" in per:  # stage describes cases: judged on donors that are not controls
+        cases = per[per.disease.astype(str) != CONTROL]
+        if len(cases):
+            out["stage"] = unit_status(cases["stage"], len(cases)) + (len(cases),)
     if obs_donor is not None and "author_cell_type" in (obs_donor.columns if obs_donor is not None else []):
         out["author_labels"] = unit_status(obs_donor["author_cell_type"].reindex(per.index), n) + (n,)
     return out
