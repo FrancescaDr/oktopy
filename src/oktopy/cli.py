@@ -19,6 +19,8 @@ Data, per dataset
   pseudobulk  DATASET: export counts per region x cell class and the unit table for edgeR
   de-cache    DATASET...: edgeR fits per region x class x contrast and for the stage (R: [envs] r_env)
   de-log      DATASET...: rebuild de_log.tsv from written fit files
+  celltypes   [DATASET...|all] [--force] [--out DIR]: cell-type report per dataset (DEGs, annotation vs
+              marker call, embedding; results/celltypes, results/umaps)
 Re-tests, rating, store
   tests       internal|cross DATASET [gwas|nogwas]: re-test claims in one dataset (results/tests/)
   genesets    suggest|check: named gene sets for claims that name a process ([tests] genesets)

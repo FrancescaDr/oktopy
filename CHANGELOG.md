@@ -31,6 +31,15 @@
   tests, consensus statements, untested categories, data-derived findings; each with how it is computed and an
   example, thresholds read from `oktopy.rating`. Small (i) links next to these labels on claim pages, Methods and
   home. A project rewords or adds entries with `claims/glossary.tsv`.
+- `oktopy celltypes` (new engine step, `oktopy.celltypes`, docs/celltypes.md): the cell-type report of every dataset
+  (`results/celltypes/`, `results/umaps/`) from the harmonised h5ad, the same for every field: top DEGs per class
+  (one-vs-rest Wilcoxon), a z-scored heatmap matrix, the authors' label -> class flows, a confusion matrix of
+  harmonised class vs an independent marker call with per-label agreement and flagged labels, and an embedding with
+  donor and sex codes. Datasets labelled from Leiden clusters say so. `--out DIR` for trial runs; the atlas reads
+  another folder with `[atlas] celltypes_dir` or `$<PREFIX>_CELLTYPES_DIR`. Dataset page: DEG heatmap across the full
+  width, a key-value annotation strip, an alluvial plot and the confusion matrix; the embedding's controls (dot size
+  now visible as discs from 2 px; colour by class, authors' label, diagnosis, donor, sex) are delegated handlers.
+  Earlier reports still render.
 
 ## 0.9.0 (2026-12-15)
 
