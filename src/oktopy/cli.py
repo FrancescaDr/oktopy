@@ -26,6 +26,8 @@ Re-tests, rating, store
   store       build the claim store (results/store/claim_store.sqlite, claims/store/)
   rating      rate every claim of the store (claims/store/claim_rating.tsv); --db / --out
   synthesis   check the synthesis statements and landing narrative against the store ([synthesis]); --draft
+  survey      across-dataset composition, consensus DEGs and recurring gene modules without claims (results/survey/,
+              atlas tab "Across datasets"); --out DIR --jobs N
   atlas       the browsable atlas page of the store (reports/atlas.html); --public --db STORE for a release
   manuscripts each paper's text with its claims highlighted and rated (reports/papers/); --fetch: licences and
               openly licensed full texts (Europe PMC); --public --db STORE --out DIR for a release

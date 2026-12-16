@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased 0.10.0
+
+- `oktopy survey` (`oktopy.survey`, docs/survey.md): basic analyses across the harmonised datasets that need no claim,
+  per species, model (mouse models never pooled), tissue and comparison: cell-class composition (logit share per donor
+  unit, DerSimonian-Laird with I²), consensus DEGs from the edgeR DE cache (weighted Stouffer and inverse-variance
+  log fold change, reproducibility counts) and co-expression modules found per dataset and kept when they recur
+  (Jaccard matching), scored per donor and tested against each comparison, sex, age and stage. Every pooled result is
+  a data-derived finding rated by one fixed rule with the claims' verdict words, written to `results/survey/`
+  (`findings.tsv`, the contract read by translation and repurpose) and never into claim ratings. Atlas tab "Across
+  datasets" (forest plots, consensus-gene strip and volcano, module recurrence matrix, association heatmap).
+
 ## 0.9.0 (2026-12-15)
 
 Why each claim is untested, and tests for subpopulations and within-group comparisons. A project that changes no
