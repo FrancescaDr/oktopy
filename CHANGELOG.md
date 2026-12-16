@@ -2,6 +2,20 @@
 
 ## Unreleased 0.10.0
 
+- Fixes found in the release review: `oktopy translation` read the DE cache with the cell class as it is written in
+  the data, while the cache names its files with spaces and brackets replaced, so every class whose name has a space
+  (T cells, Dendritic cells, Smooth muscle...) was "not testable" in every model and the published share reproduced
+  counted only the single-word classes. The atlas is byte-reproducible again (the gene index came out of a set, so
+  the page depended on PYTHONHASHSEED and a release checksum changed between builds). `oktopy atlas --public` stops
+  if the store still holds a dataset named in `[release] private_datasets`, instead of publishing it (the public page
+  is built from a release store). The public model-fidelity shares are recomputed from the features the public page
+  shows. The survey tiles count the comparison on screen only, composition similarity and its outlier flag compare
+  inside one species/model group, and the sex and stage blind spots are per model, so no mouse model is pooled with
+  another or with human. The home page counts the genes a claim names (not every gene of a signature) and picks its
+  examples in a fixed order. The timeline counts donors whose diagnosis is outside a comparison as "not in this
+  comparison" instead of dropping them. The page parts under `atlas/` are covered by the packaging test, so a part
+  that the build never joins fails the suite.
+
 - Story and consensus pages (atlas): the Story uses the full width with its prose in two balanced columns and says
   its order at the top: human tissue first by stratum, then every model on its own, then the comparison across
   species; within each part, paragraphs (by the statements they cite; the prose is not changed) and statements run

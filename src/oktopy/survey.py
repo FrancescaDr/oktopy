@@ -748,7 +748,8 @@ def atlas_data(db=None, public=False, d=None):
     corder = {c: i for i, c in enumerate(params.get("contrasts") or [])}
     nds = comp[comp.level.eq("dataset")].groupby("region").dataset.nunique().to_dict() if len(comp) else {}
     glist = sorted(groups, key=lambda g: (g[0] != "human", g[0], g[1], corder.get(g[3], 99), g[3], -nds.get(g[2], 0), g[2]))
-    counts = f.groupby(["kind", "verdict"]).size().reset_index(name="n")
+    # per species and model: the page's tiles must never add a mouse model's results to the human ones
+    counts = f.groupby(["kind", "verdict", "species", "model"], dropna=False).size().reset_index(name="n")
     out = {"params": {k: params.get(k, o.get(k)) for k in ("min_datasets", "fdr", "dir_share", "i2_high", "stage",
                                                             "contrasts")},
            "groups": [dict(zip(["species", "model", "region", "contrast"], g)) for g in glist],

@@ -67,7 +67,12 @@ def template_text(template=None):
     css = "".join(f.read_text() for f in sorted((PARTS / "css").glob("*.css")))
     js = "".join(f.read_text() for f in sorted((PARTS / "js").glob("*.js")))
     shell = (PARTS / "shell.html").read_text()
-    return shell.replace("@@CSS@@\n", css, 1).replace("@@JS@@\n", js, 1)
+    page = shell.replace("@@CSS@@\n", css, 1).replace("@@JS@@\n", js, 1)
+    missing = [m for m in ("@@CSS@@", "@@JS@@") if m in page]
+    if missing or not css or not js:
+        raise RuntimeError(f"atlas template: {', '.join(missing) or 'no css/js parts'} in {PARTS}: "
+                           "the page would ship without its style or its script")
+    return page
 
 
 TEMPLATE = None  # default: template_text() joins the parts
@@ -129,7 +134,7 @@ def read_store(db):
             named.setdefault(g, set()).add(r.id)
     in_sig = sig.groupby("g").c.apply(set).to_dict()
     gene_claims = {g: [sorted(named.get(g, set())), sorted(in_sig.get(g, set()) - named.get(g, set()))]
-                   for g in set(named) | set(in_sig)}
+                   for g in sorted(set(named) | set(in_sig))}
     ds["label"] = ds.apply(lambda d: dataset_label(d, src), axis=1) if len(ds) else []
     staging = cfg.CLAIMS.get("staging_field", "staging")  # the project's staging column, shown as "Staging"
     if staging != "staging" and staging in ds:
@@ -531,6 +536,12 @@ def main(argv=None):
     if not db.exists():
         sys.exit(f"no claim store at {db}: run `oktopy store` first")
     d = data(db, a.public)
+    if a.public:  # a public page is built from a release store: the private datasets are gone from it, and the
+        # sections that read results/ by dataset (cell types, embeddings) follow that store's dataset table
+        held = sorted({x["dataset"] for x in d["datasets"]} & set(cfg.PRIVATE_DATASETS))
+        if held:
+            sys.exit(f"{db} still holds private datasets ({', '.join(held)}): build the public atlas from a release "
+                     f"store (`oktopy release VERSION`, then `oktopy atlas --public --db <release>/claim_store.sqlite`)")
     if ATLAS.get("extras"):
         d.update(_call(ATLAS["extras"], d, a.public) or {})
     if ATLAS.get("gene_meta") and not d.get("genes"):  # the Genes pages from the DE cache (opt-in)

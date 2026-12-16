@@ -103,7 +103,7 @@ function tlMatrix() {
 
 function tlDemo() {
   const d = TL.demographics || []; if (!d.length) return "";
-  return `<table class="tl-tab"><thead><tr><th>Species / model</th><th class="num">Datasets</th><th class="num">Donors</th><th class="num">Cases / controls</th><th class="num">Female / male / unknown</th><th class="num">With stage</th><th class="num">Datasets with ancestry</th></tr></thead><tbody>${d.map(r => `<tr><td>${esc(r.group)}</td><td class="num">${r.datasets}</td><td class="num">${r.donors}</td><td class="num">${r.cases} / ${r.controls}</td><td class="num">${r.female} / ${r.male} / ${r.sex_unknown}</td><td class="num">${r.with_stage}</td><td class="num">${r.ancestry_datasets}</td></tr>`).join("")}</tbody></table>`;
+  return `<table class="tl-tab"><thead><tr><th>Species / model</th><th class="num">Datasets</th><th class="num">Donors</th><th class="num">Cases / controls</th><th class="num">Not in this comparison</th><th class="num">Female / male / unknown</th><th class="num">With stage</th><th class="num">Datasets with ancestry</th></tr></thead><tbody>${d.map(r => `<tr><td>${esc(r.group)}</td><td class="num">${r.datasets}</td><td class="num">${r.donors}</td><td class="num">${r.cases} / ${r.controls}</td><td class="num"${r.not_covered ? ' title="donors with another diagnosis in the same study: outside this comparison, so not counted as cases or controls"' : ""}>${r.not_covered ?? 0}</td><td class="num">${r.female} / ${r.male} / ${r.sex_unknown}</td><td class="num">${r.with_stage}</td><td class="num">${r.ancestry_datasets}</td></tr>`).join("")}</tbody></table>`;
 }
 
 function tlUntested() {

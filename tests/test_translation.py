@@ -50,7 +50,7 @@ def _store(db):
 def _de(res, ds, cell, con, genes):
     d = res / "de_cache" / ds / "de"
     d.mkdir(parents=True, exist_ok=True)
-    with gzip.open(d / f"lung__{cell}__{con}.tsv.gz", "wt") as f:
+    with gzip.open(d / f"lung__{translation.fname(cell)}__{con}.tsv.gz", "wt") as f:
         f.write("gene\tlogFC\tp\n" + "".join(f"{g}\t{lfc}\t{p}\n" for g, lfc, p in genes))
     log = res / "de_cache" / ds / "de_log.tsv"
     head = "" if log.exists() else "file\tregion\tcell_class\tcontrast\tn_case\tn_ref\n"
@@ -69,6 +69,8 @@ def project(tmp_path, monkeypatch):
     _de(res, "b1", "Macrophages", "bleo_vs_control", [("Spp1", 2.0, 1e-4), ("Mmp12", 1.0, 0.2)])
     _de(res, "b2", "Macrophages", "bleo_vs_control", [("Spp1", 1.5, 0.01), ("Mmp12", -0.2, 0.7)])
     _de(res, "s1", "Macrophages", "silica_vs_control", [("Spp1", -1.0, 0.01), ("Mmp12", 0.5, 0.4)])
+    _de(res, "b1", "T cells", "bleo_vs_control", [("Cd3e", 1.8, 1e-3)])
+    _de(res, "b2", "T cells", "bleo_vs_control", [("Cd3e", 1.2, 0.01)])
     (res / "survey").mkdir(parents=True)
     pd.DataFrame([
         dict(finding_id="S1", kind="de_gene", species="human", model="", cell_class="Macrophages", feature="SPP1",
@@ -78,10 +80,12 @@ def project(tmp_path, monkeypatch):
         dict(finding_id="S3", kind="composition", species="mouse", model="mouse: bleomycin", cell_class="AT2",
              feature="AT2", direction="down", verdict="Likely supported", certainty="Low"),
         dict(finding_id="S4", kind="de_gene", species="human", model="", cell_class="Macrophages", feature="FOO1",
-             direction="up", verdict="Contradicted", certainty="Low")]).to_csv(res / "survey" / "findings.tsv",
+             direction="up", verdict="Contradicted", certainty="Low"),
+        dict(finding_id="S5", kind="de_gene", species="human", model="", cell_class="T cells", feature="CD3E",
+             direction="up", verdict="Supported", certainty="High")]).to_csv(res / "survey" / "findings.tsv",
                                                                              sep="\t", index=False)
     orth = tmp_path / "orth.tsv"
-    pd.DataFrame({"human": ["SPP1", "MMP12"], "mouse": ["Spp1", "Mmp12"]}).to_csv(orth, sep="\t", index=False)
+    pd.DataFrame({"human": ["SPP1", "MMP12", "CD3E"], "mouse": ["Spp1", "Mmp12", "Cd3e"]}).to_csv(orth, sep="\t", index=False)
     monkeypatch.setattr(orthology, "_cs", lambda: {"orthology": str(orth)})
     orthology.pairs.cache_clear()
     yield db, inv, res, tmp_path
@@ -119,8 +123,10 @@ def test_translation_tables(project, monkeypatch):
     assert st[("S1", "mouse: silica")] == "contradicted"  # Spp1 down, p 0.01
     assert st[("S2", "mouse: bleomycin")] == "reproduced" and st[("S2", "mouse: silica")] == "not_testable"
     assert "S4" not in set(fm.feature_id)  # a survey finding that does not hold is no feature
+    # a class whose name has a space: the DE cache file is lung__T_cells__..., so it must still be read
+    assert st[("S5", "mouse: bleomycin")] == "reproduced"
     a = fid[(fid.scope == "all") & (fid.model == "mouse: bleomycin")].iloc[0]
-    assert a.n_testable == 4 and a.n_reproduced == 3 and 0 < a.lo < a.share_reproduced < a.hi <= 1
+    assert a.n_testable == 5 and a.n_reproduced == 4 and 0 < a.lo < a.share_reproduced < a.hi <= 1
     b = best[best.feature_id == "h-C01"]
     assert list(b.model) == ["mouse: bleomycin"] and b["rank"].iloc[0] == 1
     # the atlas section reads the outputs from the override folder; human ratings untouched

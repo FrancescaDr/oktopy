@@ -123,14 +123,17 @@ pages.survey = (a) => {
   const G = SVY.groups || [];
   if (!G.length) return `<h1>Across datasets</h1><div class="empty">No comparison had ${SVY.params.min_datasets || 2} or more datasets.</div>`;
   const gi = Math.max(0, G.findIndex(g => svyKey(g) === q.g)), g = G[gi], st = {g: svyKey(g), c: q.c || "", d: q.d || "", m: q.m || ""};
-  const n = {}; for (const r of SVY.counts || []) { n[r.kind] = n[r.kind] || {}; n[r.kind][r.verdict] = (n[r.kind][r.verdict] || 0) + r.n; }
+  // the tiles count the comparison on screen only: human results and a mouse model's are never added together
+  const inGroup = r => (r.species || "") === (g.species || "") && (r.model || "") === (g.model || "");
+  const n = {}; for (const r of (SVY.counts || []).filter(inGroup)) { n[r.kind] = n[r.kind] || {}; n[r.kind][r.verdict] = (n[r.kind][r.verdict] || 0) + r.n; }
   const sup = k => (n[k] || {})["Supported"] || 0;
+  const nMod = (SVY.modules || []).filter(inGroup).length;
   const opts = G.map((x, i) => `<option value="${esc(svyKey(x))}"${i === gi ? " selected" : ""}>${esc(svyGroupLabel(x))}</option>`).join("");
   const sp = [...new Set(G.map(svySp))];
   return `<h1>Across datasets</h1>
   <p class="lead">What the harmonised datasets show when compared directly, without any paper's claim: cell-type shares, genes and gene modules that change the same way in several datasets. Each result is rated by one fixed rule and kept apart from the ratings of published claims.</p>
-  <div class="tiles"><div class="tile"><b>${sup("composition")}</b><span>composition changes supported</span></div><div class="tile"><b>${sup("de_gene").toLocaleString()}</b><span>consensus genes supported</span></div>
-  <div class="tile"><b>${(SVY.modules || []).length}</b><span>recurring gene modules</span></div><div class="tile"><b>${sup("module")}</b><span>module associations supported</span></div></div>
+  <p class="mtxt">The four numbers below are for <b>${esc(svySp(g))}</b> alone; pick another comparison to see its own.</p><div class="tiles"><div class="tile"><b>${sup("composition")}</b><span>composition changes supported</span></div><div class="tile"><b>${sup("de_gene").toLocaleString()}</b><span>consensus genes supported</span></div>
+  <div class="tile"><b>${nMod}</b><span>recurring gene modules</span></div><div class="tile"><b>${sup("module")}</b><span>module associations supported</span></div></div>
   <section class="card"><div class="sechead"><div><h2>${esc(svyGroupLabel(g))}</h2><p>Datasets are pooled only within one species, model, tissue and comparison (${sp.map(esc).join(", ")}); mouse models are never pooled.</p></div>
   <div class="controls"><select class="svy-sel" aria-label="Comparison" onchange="location.hash=svyHref({g:this.value},{})">${opts}</select></div></div></section>
   ${svyCompSection(g, st)}${svyDeSection(g, st)}${svyModSection(g, st)}

@@ -44,7 +44,10 @@ function homeTiles() {
   const cells = CELLS.filter(c => c !== "ALL");
   if (cells.length && navOn("cells")) add("cells", {href: "#cells", k: "Cell types", n: cells.length, u: "cell classes", viz: `<span class="hxg">${cells.slice(0, 14).map(c => glyph(c, 15)).join("")}</span>`,
     d: "What the claims say about each cell type and how they fared, with its share in every dataset."});
-  const gn = Object.entries(D.gene_claims || {}).map(([g, l]) => [g, Array.isArray(l) ? l.length : 1]).sort((a, b) => b[1] - a[1]);
+  // gene_claims[g] is [claims that name g, claims whose signature holds g]: the tile counts the named ones, and
+  // the chips are the genes most claims name (ties alphabetical, so a rebuild shows the same five)
+  const gn = Object.entries(D.gene_claims || {}).map(([g, l]) => [g, Array.isArray(l) && Array.isArray(l[0]) ? l[0].length : 0])
+    .filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
   if (gn.length && navOn("genes")) add("genes", {href: "#genes", k: "Genes", n: gn.length, u: "genes named in claims", viz: `<span>${gn.slice(0, 5).map(([g]) => `<span class="chip">${esc(g)}</span>`).join("")}</span>`,
     d: "Look up a gene: the claims that name it and its change in each cell type across datasets."});
   const opt = (v, key, k, d) => { const x = D[key]; if (x && pages[v] && !seen.has(v)) add(v, {href: "#" + v, k, n: homeN(x) || "", u: homeN(x) ? "results" : "", viz: "", d}); };

@@ -450,8 +450,11 @@ def coverage(ds, classes=None):
         sex = t.sex.astype(str).str.lower() if "sex" in t else pd.Series(["unknown"] * len(t))
         stage = pd.to_numeric(t["stage"], errors="coerce") if "stage" in t else pd.Series(dtype=float)
         anc = str(getattr(d, "ancestry_summary", "") or "")
+        # donors whose diagnosis is in neither side of the comparison (another disease in the same study) are not
+        # covered by it: they are counted so that donors = cases + controls + not_covered, never dropped in silence
         demo.append(dict(group=group, species=sp, dataset=d.dataset, donors=len(t),
                          cases=int((side == "case").sum()), controls=int((side == "control").sum()),
+                         not_covered=int((side == "other").sum()),
                          female=int(sex.eq("female").sum()), male=int(sex.eq("male").sum()),
                          sex_unknown=int((~sex.isin(["female", "male"])).sum()),
                          with_stage=int(stage.notna().sum()),
@@ -477,7 +480,7 @@ def coverage(ds, classes=None):
     if len(dm):
         dm = dm.groupby(["group", "species"]).agg(
             datasets=("dataset", "count"), donors=("donors", "sum"), cases=("cases", "sum"),
-            controls=("controls", "sum"), female=("female", "sum"), male=("male", "sum"),
+            controls=("controls", "sum"), not_covered=("not_covered", "sum"), female=("female", "sum"), male=("male", "sum"),
             sex_unknown=("sex_unknown", "sum"), with_stage=("with_stage", "sum"),
             ancestry_datasets=("ancestry", "sum")).reset_index()
         dm = dm.sort_values("group", key=lambda s: s.map(group_order))
@@ -574,10 +577,10 @@ def wanted(cl, claims, cov, demo, unt, contrast_labels, groups_of=None):
             add(("thin cell", r.group, r.cell_class),
                 f"More {r.group} donors with {r.cell_class} (now {r.cases} cases and {r.controls} controls with "
                 f">= {MIN_CELLS} cells)", ids)
-    # sex and stage per species (claims are of a species, not of a model)
-    dsp = demo.drop(columns="group").groupby("species").sum(numeric_only=True).reset_index() if len(demo) else demo
-    for r in (dsp.itertuples() if len(dsp) else []):
-        gname = SP_NAME.get(r.species, r.species)
+    # sex and stage per species/model group: summing the mouse models would hide a model that records neither
+    # (the claims are a species', not a model's, so the claim lists stay per species)
+    for r in (demo.itertuples() if len(demo) else []):
+        gname = r.group or SP_NAME.get(r.species, r.species)
         known = r.female + r.male
         sexc = [x.claim_id for x in cl.itertuples() if x.track == r.species and
                 re.search(r"\bsex\b|female|\bmale\b|women|\bmen\b", x.text, re.I)]

@@ -325,6 +325,11 @@ def de_contrasts(models, config=None):
     return {m: list(o.get(m, allc)) if not isinstance(o.get(m), str) else [o[m]] for m in models}
 
 
+def fname(cls):
+    """File-name form of a cell class, as pseudobulk.fname writes the DE cache ("T cells" -> "T_cells")."""
+    return str(cls).replace(" ", "_").replace("(", "").replace(")", "")
+
+
 def _de_table(results, ds, cell, cons, cache):
     """The first of `cons` that dataset ds has for this cell class: DataFrame gene, logFC, p (or None)."""
     key = (ds, cell, tuple(cons))
@@ -338,7 +343,7 @@ def _de_table(results, ds, cell, cons, cache):
         for con in cons:
             r = lg[(lg.contrast == con) & (lg.cell_class == cell)]
             for x in r.itertuples():
-                f = root / "de" / f"{x.region}__{cell}__{con}.tsv.gz"
+                f = root / "de" / f"{x.region}__{fname(cell)}__{con}.tsv.gz"
                 if f.exists():
                     out = pd.read_csv(f, sep="\t", usecols=["gene", "logFC", "p"]).dropna()
                     out = out.assign(G=out.gene.astype(str).str.upper()).drop_duplicates("G").set_index("G")
@@ -556,11 +561,12 @@ def atlas_data(db, public=False):
                        for x in str(r.datasets).split(";"))}
         fm = fm[~fm.model.isin(bad)]
     fid_f, best_f = d / "model_fidelity.tsv", d / "best_model.tsv"
-    fid = pd.read_csv(fid_f, sep="\t").fillna("") if fid_f.exists() else fidelity(fm)
-    best = pd.read_csv(best_f, sep="\t").fillna("") if best_f.exists() else best_models(fm)
-    if public:
-        best = best[best.feature_id.isin(set(fm.feature_id)) & best.model.isin(set(fm.model))]
-        fid = fid[fid.model.isin(set(fm.model))] if len(fid) else fid
+    if public:  # the shares on the page must count the features the page shows, so they are recomputed from fm,
+        # not read from the run's table, which counted the owner-only claims and the private models too
+        fid, best = fidelity(fm), best_models(fm)
+    else:
+        fid = pd.read_csv(fid_f, sep="\t").fillna("") if fid_f.exists() else fidelity(fm)
+        best = pd.read_csv(best_f, sep="\t").fillna("") if best_f.exists() else best_models(fm)
     models = (fm[["model", "species"]].drop_duplicates().sort_values(["species", "model"], key=lambda s: s.str.lower())
               .to_dict("records"))
     cols = ["feature_id", "kind", "label", "group", "group_label", "cell_class", "human_verdict", "human_certainty",

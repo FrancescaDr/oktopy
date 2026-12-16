@@ -290,12 +290,12 @@ def build(datasets, harmonised, meta, organisms=None, inv_models=None, obs=False
                                           prop=float(v), n_donors=n))
         rows.append(row)
     meta_t = pd.DataFrame(rows)
-    # similarity within species
+    # similarity within one species/model group: a silica profile is never compared with a bleomycin one
     sim = []
     ids = list(prof)
     for i, a in enumerate(ids):
         for b in ids[i + 1:]:
-            if prof[a]["species"] != prof[b]["species"]:
+            if prof[a]["group"] != prof[b]["group"]:
                 continue
             d, k = aitchison(prof[a]["props"], prof[b]["props"])
             sim.append(dict(a=a, b=b, distance=d, n_classes=k))
@@ -310,11 +310,11 @@ def build(datasets, harmonised, meta, organisms=None, inv_models=None, obs=False
 
 
 def flag_profiles(prof, sim, meta_t):
-    """dataset -> [(flag, likely reason)] for profiles whose composition stands out within their species."""
+    """dataset -> [(flag, likely reason)] for profiles that stand out within their species/model group."""
     md = meta_t.set_index("dataset") if len(meta_t) else pd.DataFrame()
     out = {}
-    for sp in {v["species"] for v in prof.values()}:
-        ids = [p for p, v in prof.items() if v["species"] == sp]
+    for sp in {v["group"] for v in prof.values()}:
+        ids = [p for p, v in prof.items() if v["group"] == sp]
         if len(ids) < 3:
             continue
         med = {}
