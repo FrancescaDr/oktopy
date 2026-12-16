@@ -58,7 +58,7 @@ fills action types Open Targets lacks. For the `lookup_top` drugs, ClinicalTrial
 `disease_terms` and Europe PMC counts papers on the drug and the disease, and on the drug, its best target and
 `model_terms`.
 
-`score = S x M x N`
+`score = S x M x N`; equal scores are ordered by `support_sum` (the evidence x fit of all fitting targets), then S
 
 - **S** target support: noisy-or over the drug's best three targets of `E x d`; `d` = 1 when the action fits the
   direction (inhibitor / antagonist for a gene that rises, agonist / activator for one that falls), 0.5 when the action

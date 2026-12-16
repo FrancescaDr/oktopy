@@ -65,7 +65,7 @@ DEFAULTS = {"contrasts": None, "split_models": None, "min_datasets": 2, "fdr": 0
             "i2_high": 0.5, "min_units": 3, "exclude_classes": ["Unknown"], "de_keep": 60, "module_genes": 1500,
             "module_min_units": 10, "module_min_size": 20, "module_min_corr": 0.3, "module_jaccard": 0.15,
             "module_min_dataset_genes": 3000, "module_max": 12, "enriched_sort": None,
-            "min_lfc": 0.5, "de_all": False}
+            "min_lfc": 0.5, "de_all": False, "findings_top": 20, "findings_min_k": 3}
 FINDING_COLUMNS = ["finding_id", "kind", "species", "model", "cell_class", "region", "feature", "direction",
                    "k_datasets", "k_same_direction", "effect", "se", "fdr", "i2", "genes", "verdict", "certainty",
                    "contrast", "label"]
@@ -585,6 +585,22 @@ def modules_step(datasets, de_root, units, grp, cons, stage, o, jobs, log):
             "module_recurrence": pd.DataFrame(recur), "module_assoc": pd.DataFrame(assoc)}
 
 
+def cap_de_findings(f, o):
+    """The gene findings that go to findings.tsv (and on to translation and repurpose): Supported only, in at least
+    findings_min_k datasets (or every dataset of a smaller group), and per species x model x region x comparison x
+    class x direction the findings_top genes with the largest |effect / se|. Every consensus gene stays in
+    de_consensus.tsv; without this cap a genome-wide meta-analysis turns tens of thousands of genes into findings."""
+    if not len(f) or not (f.kind == "de_gene").any():
+        return f
+    de, rest = f[f.kind == "de_gene"].copy(), f[f.kind != "de_gene"]
+    keys = ["species", "model", "region", "contrast", "cell_class"]
+    kmax = de.groupby(keys, dropna=False).k_datasets.transform("max")
+    de = de[(de.verdict == "Supported") & (de.k_datasets >= np.minimum(int(o["findings_min_k"]), kmax))]
+    de = de.assign(_z=(de.effect / de.se.replace(0, np.nan)).abs().fillna(0))
+    de = de.sort_values("_z", ascending=False).groupby(keys + ["direction"], dropna=False).head(int(o["findings_top"]))
+    return pd.concat([rest, de.drop(columns="_z")], ignore_index=True)
+
+
 def assemble(comp, comp_meta, de, mod_tabs, o):
     """The output tables, with findings rated by rate()."""
     tabs = {}
@@ -651,7 +667,7 @@ def assemble(comp, comp_meta, de, mod_tabs, o):
                          "effect": r.est, "se": r.se, "fdr": r.fdr, "i2": r.i2, "genes": gl.get(r.module_id, ""),
                          "verdict": r.verdict, "certainty": r.certainty, "contrast": r.factor,
                          "label": f"{i.label} {'higher' if r.est > 0 else 'lower'}"})
-    f = pd.DataFrame(find, columns=FINDING_COLUMNS)
+    f = cap_de_findings(pd.DataFrame(find, columns=FINDING_COLUMNS), o)
     if len(f):
         f["k_datasets"], f["k_same_direction"] = f.k_datasets.astype(int), f.k_same_direction.astype(int)
         f["_sp"] = f.species.ne("human")

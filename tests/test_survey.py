@@ -170,3 +170,29 @@ def test_never_pools_mouse_models(tmp_path):
     g = {d: survey.group_of(d, info, None, None) for d in info.index}
     assert g["a"] != g["b"] and g["c"] == ("human", "")
     assert survey.model_slug(*g["a"]) == "mouse-bleomycin"
+
+
+def test_de_findings_are_capped():
+    """findings.tsv keeps only Supported genes seen in enough datasets, the strongest per group: a genome-wide
+    meta-analysis would otherwise hand translation and repurpose tens of thousands of gene findings."""
+    o = survey.opts({"findings_top": 2, "findings_min_k": 3})
+    rows = []
+    for i in range(10):
+        rows.append({"finding_id": f"g{i}", "kind": "de_gene", "species": "human", "model": "", "cell_class": "Immune",
+                     "region": "lung", "feature": f"G{i}", "direction": "up", "k_datasets": 4, "k_same_direction": 4,
+                     "effect": 1.0, "se": 1.0 / (i + 1), "fdr": 0.001, "i2": 0.0, "genes": "",
+                     "verdict": "Supported", "certainty": "High", "contrast": "IPF", "label": ""})
+    rows.append({**rows[0], "finding_id": "thin", "feature": "THIN", "k_datasets": 2, "k_same_direction": 2})
+    rows.append({**rows[0], "finding_id": "weak", "feature": "WEAK", "verdict": "Partly supported"})
+    rows.append({**rows[0], "finding_id": "down1", "feature": "G0", "direction": "down"})
+    rows.append({**rows[0], "finding_id": "comp", "kind": "composition", "k_datasets": 1, "verdict": "Untested"})
+    kept = survey.cap_de_findings(pd.DataFrame(rows, columns=survey.FINDING_COLUMNS), o)
+    de = kept[kept.kind.eq("de_gene")]
+    assert set(de.feature[de.direction.eq("up")]) == {"G9", "G8"}       # the two with the largest |effect / se|
+    assert set(de.feature[de.direction.eq("down")]) == {"G0"}           # directions are capped apart
+    assert "THIN" not in set(de.feature) and "WEAK" not in set(de.feature)
+    assert set(kept.finding_id[kept.kind.ne("de_gene")]) == {"comp"}    # other kinds are never capped
+    # a group with fewer datasets than findings_min_k keeps its genes
+    small = pd.DataFrame([{**rows[0], "finding_id": "s1", "feature": "S1", "k_datasets": 2, "cell_class": "Rare"}],
+                         columns=survey.FINDING_COLUMNS)
+    assert len(survey.cap_de_findings(small, o)) == 1

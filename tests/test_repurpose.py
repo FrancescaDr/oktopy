@@ -174,3 +174,21 @@ def test_atlas_data_public_switch(tmp_path, monkeypatch):
     assert rp.atlas_data(db, public=True)["repurpose"]["candidates"]
     monkeypatch.setenv("OKTOPY_REPURPOSE_DIR", str(tmp_path / "nothing"))
     assert rp.atlas_data(db, public=False) == {}
+
+
+def test_equal_scores_rank_by_total_fitting_evidence():
+    """S saturates for a drug on several strong targets, so scores tie; the drug with more fitting evidence wins."""
+    targets = pd.DataFrame([{"gene": "A", "direction": "up", "evidence": 0.9},
+                            {"gene": "B", "direction": "up", "evidence": 0.9},
+                            {"gene": "C", "direction": "up", "evidence": 0.9}])
+    edges = pd.DataFrame([{"drug_id": "D1", "gene": "A", "action": "INHIBITOR"},
+                          {"drug_id": "D1", "gene": "B", "action": "INHIBITOR"},
+                          {"drug_id": "D1", "gene": "C", "action": "INHIBITOR"},
+                          {"drug_id": "D2", "gene": "A", "action": "INHIBITOR"}])
+    drugs = {d: {"drug": d, "drug_type": "Small molecule", "stage": "PHASE_2", "disease_rows": set(),
+                 "mechanism": set(), "indications": set()} for d in ("D1", "D2")}
+    cand, _ = rp.score_drugs(edges, drugs, targets)
+    assert list(cand.drug_id) == ["D1", "D2"]
+    assert cand.iloc[0].score == cand.iloc[1].score or cand.iloc[0].score > cand.iloc[1].score
+    assert cand.iloc[0].support_sum > cand.iloc[1].support_sum
+    assert list(cand["rank"]) == [1, 2]

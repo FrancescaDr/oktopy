@@ -46,8 +46,11 @@
   log fold change, reproducibility counts) and co-expression modules found per dataset and kept when they recur
   (Jaccard matching), scored per donor and tested against each comparison, sex, age and stage. Every pooled result is
   a data-derived finding rated by one fixed rule with the claims' verdict words, written to `results/survey/`
-  (`findings.tsv`, the contract read by translation and repurpose) and never into claim ratings. Atlas tab "Across
-  datasets" (forest plots, consensus-gene strip and volcano, module recurrence matrix, association heatmap).
+  (`findings.tsv`, the contract read by translation and repurpose) and never into claim ratings. Of the genes, only
+  the supported ones seen in at least `findings_min_k` (3) datasets become findings, the `findings_top` (20) strongest
+  per species x model x region x comparison x class x direction, so a genome-wide meta-analysis does not drown the
+  model comparison and the drug candidates in weak genes; every consensus gene stays in `de_consensus.tsv`. Atlas tab
+  "Across datasets" (forest plots, consensus-gene strip and volcano, module recurrence matrix, association heatmap).
 - Study timeline and blind spots (`oktopy timeline`, `oktopy.timeline`, atlas tab "Timeline"): papers in publication
   order (curated `inventory/publication_dates.tsv` or `--dates`, else the year; same-date papers are concurrent); each
   claim new, co-discovered or a repeat of an earlier claim (same consensus statement and direction, or same cell
@@ -71,7 +74,9 @@
   target with its direction; Open Targets, ChEMBL, ClinicalTrials.gov and Europe PMC lookups cached under
   results/repurpose/cache/; a deterministic score (target support x direction fit x clinical maturity x novelty), five
   categories, "would worsen" flags, a clinic check against the disease's own drugs. Atlas tab "Drug candidates"
-  (owner-only: left out of `--public` pages unless `[repurpose] public = true`). Labelled as computational hypotheses
+  (owner-only: left out of `--public` pages unless `[repurpose] public = true`). Equal scores (the support term
+  saturates for a drug on several strong targets) are ranked by the total fitting evidence of the drug's targets.
+  Labelled as computational hypotheses
   for research, not treatment advice. docs/repurpose.md.
 
 ## 0.9.0 (2026-12-15)

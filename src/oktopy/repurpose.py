@@ -570,7 +570,8 @@ def score_drugs(edges, drugs, targets, extra=None):
                          max_stage=STAGE_LABEL[info["stage"]],
                          targets=";".join(f"{g}({d}:{a.lower()})" for g, d, a, _, _ in fit),
                          worsens=";".join(f"{g}({d}:{a.lower()})" for g, d, a, _, _ in worse),
-                         target_support=round(S, 4), direction_match=(max([x[4] for x in fit]) if fit else 0.0),
+                         target_support=round(S, 4), support_sum=round(sum(x[3] * x[4] for x in fit), 4),
+                         direction_match=(max([x[4] for x in fit]) if fit else 0.0),
                          maturity=M, novelty=N, score=round(S * M * N, 4),
                          worsen_score=round(noisy_or([x[3] for x in worse[:3]]) * M, 4),
                          mechanism=";".join(sorted(info["mechanism"]))[:300],
@@ -583,7 +584,9 @@ def score_drugs(edges, drugs, targets, extra=None):
     if c.empty:
         return c, c
     worsen = c[(c.target_support == 0) & (c.worsens != "")].sort_values(["worsen_score", "drug"], ascending=[False, True])
-    cand = c[c.target_support > 0].sort_values(["score", "target_support", "drug"], ascending=[False, False, True])
+    # ties (scores saturate for drugs on several strong targets) go to the drug with more fitting evidence in total
+    cand = c[c.target_support > 0].sort_values(["score", "support_sum", "target_support", "drug"],
+                                               ascending=[False, False, False, True])
     cand = cand.reset_index(drop=True)
     cand.insert(0, "rank", range(1, len(cand) + 1))
     return cand, worsen.reset_index(drop=True)

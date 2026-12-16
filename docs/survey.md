@@ -100,4 +100,8 @@ The atlas reads `results/survey/` by default. Override (e.g. a check build from 
 `contrasts`, `split_models`, `min_datasets` (2), `fdr` (0.05), `dir_share` (0.75), `i2_high` (0.5), `min_units` (3),
 `exclude_classes` (["Unknown"]), `min_lfc` (0.5), `de_all` (false), `enriched_sort` (default `[rating] enriched_sort`), `de_keep` (60 DEGs per group x
 class x direction on the page), `module_genes` (1500), `module_min_units` (10), `module_min_size` (20),
-`module_min_corr` (0.3), `module_jaccard` (0.15), `module_min_dataset_genes` (3000), `module_max` (12), `dir`.
+`module_min_corr` (0.3), `module_jaccard` (0.15), `module_min_dataset_genes` (3000), `module_max` (12),
+`findings_top` (20) and `findings_min_k` (3): the gene findings written to `findings.tsv`
+(and used by `oktopy translation` and `oktopy repurpose`) are the Supported genes in at least `findings_min_k`
+datasets (every dataset of a smaller group), the `findings_top` with the largest |effect / se| per species x model x
+region x comparison x class x direction; every consensus gene stays in `de_consensus.tsv`. `dir`.
