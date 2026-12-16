@@ -34,15 +34,26 @@ const GLYPH = {  // 20 x 20, drawn in the cell type's colour
 const glyph = (cell, s = 18) => `<svg class="glyph" width="${s}" height="${s}" viewBox="0 0 20 20" aria-hidden="true">${GLYPH[lineageOf(cell)](cellCol(cell))}</svg>`;
 const ARROW = {up: "↑", down: "↓", none: "–"};
 
-// the lens the landing page reads evidence through: a per-test grouping (models kept apart), else species
+// the lens the landing page reads evidence through: a per-test grouping (models kept apart), else species. Each
+// column's species comes from the datasets its tests used (a column with both is "mixed"); human columns first, then
+// mixed, then every model on its own, each by the number of claims it holds.
 const LENS = (() => { const by = GRPD.by || {};
   const k = Object.keys(by).find(k => by[k] === "contrast") || (by.species ? "species" : null);
   if (!k) return null;
-  const n = {}; for (const g of (GRPD.group || [])) if (g.grouping === k) n[g.grp] = (n[g.grp] || 0) + 1;
-  const cols = Object.keys(n).filter(g => n[g] >= 3 && g !== "not reported").sort((a, b) => (/^human/i.test(b) - /^human/i.test(a)) || n[b] - n[a]);
-  return {key: k, cols}; })();
-const lensSp = g => /mouse|murine|bleo|silica|sftpc|mus\b/i.test(g) ? "mouse" : "human";
+  const n = {}, sps = {};
+  for (const g of (GRPD.group || [])) if (g.grouping === k) { n[g.grp] = (n[g.grp] || 0) + 1;
+    for (const d of split(String(g.datasets || "").replace(/,/g, ";"))) if (DS[d]) (sps[g.grp] ??= new Set()).add(spOfD(DS[d]) === "human" ? "human" : "mouse"); }
+  const sp = Object.fromEntries(Object.keys(n).map(g => [g, sps[g] ? (sps[g].size > 1 ? "mixed" : [...sps[g]][0]) : /mouse|murine|bleo|silica|sftpc|mus\b/i.test(g) ? "mouse" : "human"]));
+  const SR = {human: 0, mixed: 1, mouse: 2};
+  const cols = Object.keys(n).filter(g => n[g] >= 3 && !/^not[ _]?(reported|available)$/i.test(g)).sort((a, b) => SR[sp[a]] - SR[sp[b]] || n[b] - n[a] || a.localeCompare(b));
+  return {key: k, cols, sp, n}; })();
+const lensSp = g => LENS?.sp?.[g] || (/mouse|murine|bleo|silica|sftpc|mus\b/i.test(g) ? "mouse" : "human");
 const lensShort = g => g.replace(/^(human|mouse):\s*/i, "");
+// a column header short enough for a 50px column (two lines at most); the full name is on hover
+const lensAbbr = g => { const t = lensShort(g).replace(/\s*\([^)]*\)\s*/g, " ").replace(/\bversus\b/gi, "vs").replace(/\s+/g, " ").trim();
+  if (t.length <= 12) return t;
+  return t.split(/[\s,]+/).filter(w => w && !/^(of|the|and|after|in|on)$/i.test(w)).map(w => w.length > 6 ? w.slice(0, 4) + "." : w).reduce((a, w) => a.length + w.length < 18 ? (a ? a + " " : "") + w : a.endsWith("…") ? a : a + "…", ""); };
+const lensIcon = (g, s = 11) => lensSp(g) === "mixed" ? "" : spIcon(lensSp(g), s);
 const CALLCOL = {holds: "var(--good)", opposite: "var(--crit)", "not shown": "var(--none)", "effect found": "var(--crit)"};
 
 // waffle: one square per claim, by verdict, in rows of a band
@@ -72,17 +83,42 @@ function cellFigure() {
       return `<span class="cfc">${l.length ? `${dir(l)}${vbarMini(l, Math.min(150, 14 + l.length * 7))}<i class="cfk">${l.length}</i>` : `<i class="cfk" style="color:var(--untested)">–</i>`}</span>`; }).join("")}</div>`; }).join("")}</div>`;
 }
 
-// consensus statements as a figure: glyph, the short statement, verdict and the evidence in each lens group
-function stmtFigure(list) {
-  const mem = {}; for (const m of (SYNTH?.members || [])) (mem[m.statement_id] ??= []).push(m.claim_id);
-  const cellOfS = s => { const n = {}; for (const id of (mem[s.statement_id] || [])) for (const t of split(C[id]?.cell_types)) n[t] = (n[t] || 0) + 1; return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0]; };
-  const lensCell = (s, g) => { const l = (mem[s.statement_id] || []).map(id => GRP_OF[id]?.[LENS.key]?.[g]).filter(Boolean);
-    if (!l.length) return `<span class="ldot" style="--c:var(--untested)" title="${esc(g)}: not tested"></span>`;
+// statements ranked strongest first, one rule on every page: supported, partly supported, contested, inconclusive,
+// contradicted (or not supported), not yet tested; then by certainty, then by the number of informative tests
+const styVRank = v => { v = String(v || "").toLowerCase();
+  return /established|^supported|when pooled|loss supported/.test(v) ? 0 : /^partly|loss yes/.test(v) ? 1 : /^contested/.test(v) ? 2
+    : /not yet tested|^untested/.test(v) ? 5 : /contradict|not supported|^largely not|^not\b|does not/.test(v) ? 4 : 3; };
+const styCert = s => { const i = CORDER.indexOf((SYN_ST[s.statement_id] || s).certainty); return i < 0 ? 4 : i; };
+const styScore = s => styVRank(s.verdict) * 5 + styCert(s);
+const styOrder = list => list.slice().sort((a, b) => styScore(a) - styScore(b) || ((SYN_ST[b.statement_id] || b).tests || 0) - ((SYN_ST[a.statement_id] || a).tests || 0) || String(a.statement_id).localeCompare(String(b.statement_id)));
+const STY_MEM = {}; for (const m of (SYNTH?.members || [])) (STY_MEM[m.statement_id] ??= []).push(m.claim_id);
+const styLensCalls = (s, g) => (STY_MEM[s.statement_id] || []).map(id => GRP_OF[id]?.[LENS?.key]?.[g]).filter(Boolean);
+
+// consensus statements as a figure: glyph, verdict, the statement (two lines, full text on hover) and how its member
+// claims fared in each lens column (context only). Only the columns where the listed statements were tested are
+// drawn, at a fixed width, so the grid never wraps; a wide grid scrolls inside the figure. Options: top (rows shown
+// before "show all", default 10), group (statement -> sub-heading), sort (false keeps the given order), cols.
+function stmtFigure(list, o = {}) {
+  const rows = o.sort === false ? list.slice() : styOrder(list);
+  const cellOfS = s => { const n = {}; for (const id of (STY_MEM[s.statement_id] || [])) for (const t of split(C[id]?.cell_types)) n[t] = (n[t] || 0) + 1; return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0]; };
+  const cols = !LENS ? [] : o.cols || LENS.cols.filter(g => rows.some(s => styLensCalls(s, g).length));
+  const sep = cols.map((g, i) => i > 0 && lensSp(g) !== lensSp(cols[i - 1]));
+  const lensCell = (s, g) => { const l = styLensCalls(s, g);
+    if (!l.length) return `<span class="ldot" style="--c:var(--untested)" title="${esc(lensShort(g))}: not tested"></span>`;
     const n = {}; l.forEach(x => n[x.call] = (n[x.call] || 0) + 1); const top = Object.entries(n).sort((a, b) => b[1] - a[1])[0][0];
-    return `<span class="ldot on" style="--c:${CALLCOL[top] || "var(--none)"}" title="${esc(g)}: ${Object.entries(n).map(([k, v]) => `${v} claim${v > 1 ? "s" : ""} ${k}`).join(", ")}"></span>`; };
-  return `<div class="stfig">${LENS ? `<div class="sth"><span></span><span></span>${LENS.cols.map(g => `<span class="lc" title="${esc(g)}">${spIcon(lensSp(g), 11)}<em>${esc(lensShort(g))}</em></span>`).join("")}</div>` : ""}
-  ${list.map(s => { const cell = cellOfS(s);
-    return `<div class="str" data-href="#statement/${enc(s.statement_id)}"><span class="stg">${cell ? glyph(cell, 20) : ""}</span><span class="stt"><span class="vtag" style="--c:${VERDICT_COL(s.verdict)}">${esc(s.verdict)}</span> ${esc(s.short || s.statement)}<span class="sub"> · ${s.members} claims, ${s.papers || "?"} studies</span></span>${LENS ? LENS.cols.map(g => `<span class="lc">${lensCell(s, g)}</span>`).join("") : ""}</div>`; }).join("")}</div>`;
+    return `<span class="ldot on" style="--c:${CALLCOL[top] || "var(--none)"}" title="${esc(lensShort(g))}: ${Object.entries(n).map(([k, v]) => `${v} claim${v > 1 ? "s" : ""} ${k}`).join(", ")}"></span>`; };
+  const head = `<div class="sth"><span></span><span>Verdict</span><span>Statement</span><span class="stn">Claims</span>${cols.map((g, i) => `<span class="lc${sep[i] ? " sep" : ""}" title="${esc(g)}">${lensIcon(g)}<em>${esc(lensAbbr(g))}</em></span>`).join("")}</div>`;
+  const row = s => { const cell = cellOfS(s), y = SYN_ST[s.statement_id] || s, full = s.statement || s.short || "";
+    return `<div class="str" data-href="#statement/${enc(s.statement_id)}" title="${esc(full)}"><span class="stg">${cell ? glyph(cell, 18) : ""}</span>
+      <span class="stv"><span class="vtag" style="--c:${VERDICT_TXT(s.verdict)}">${esc(s.verdict)}</span>${y.certainty ? `<span class="stc">${esc(y.certainty)} certainty</span>` : ""}</span>
+      <span class="stt">${s.short && s.short !== full ? `<b>${esc(s.short)}</b> <span class="sub">${esc(full)}</span>` : esc(full)}</span>
+      <span class="stn">${y.members ?? ""}<i>${y.papers ? `${y.papers} stud${y.papers == 1 ? "y" : "ies"}` : ""}</i></span>${cols.map((g, i) => `<span class="lc${sep[i] ? " sep" : ""}">${lensCell(s, g)}</span>`).join("")}</div>`; };
+  const items = []; let last = null;
+  rows.forEach(s => { const g = o.group ? o.group(s) : null; if (o.group && g !== last) { items.push({h: `<div class="stgh">${esc(g)}</div>`}); last = g; } items.push({h: row(s), s: 1}); });
+  const top = o.top || 10, nS = rows.length; let shown = 0, cut = items.length;
+  if (nS > top + 2) for (let i = 0; i < items.length; i++) { if (items[i].s && ++shown > top) { cut = i; break; } }
+  const html = l => l.map(x => x.h).join("");
+  return `<div class="stfig" style="--lc:${cols.length}"><div class="stscroll"><div class="stgrid">${head}${html(items.slice(0, cut))}${cut < items.length ? `<details class="stmore"><summary>Show all ${nS} statements</summary>${html(items.slice(cut))}</details>` : ""}</div></div></div>`;
 }
 
 const PIPE = () => { const s = D.stats, nt = D.evidence.filter(e => e.o !== "not_testable").length;
