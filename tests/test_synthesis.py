@@ -239,3 +239,10 @@ def test_atlas_script_has_no_repeated_top_level_names():
     assert depth == 0
     assert len(names) > 100
     assert [k for k, v in names.items() if v > 1] == []
+
+
+def test_rules_for_the_atlas_match_the_rating():
+    from oktopy import synthesis
+    r = synthesis.rules()
+    assert r["version"] == synthesis.RULES_VERSION
+    assert {k: tuple(v) for k, v in r["weights"].items()} == synthesis.WEIGHTS
