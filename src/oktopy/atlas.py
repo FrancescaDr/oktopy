@@ -32,9 +32,10 @@ The engine's page shows the biology sections only when a project's extras provid
 
 Optional inputs the page picks up when they exist (none: nothing added):
   raw/manuscripts/index.tsv      annotated papers (oktopy manuscripts --fetch) shown inside the page at #papers
-  results/umaps/<dataset>.json   embeddings for the dataset pages
-  results/celltypes/<dataset>.json  marker dot plot and annotation account per dataset (keys: classes, genes, mean,
-                                 frac, n_cells, gene_class, annotation)
+  results/umaps/<dataset>.json   embeddings for the dataset pages (oktopy celltypes)
+  results/celltypes/<dataset>.json  DEG heatmap and annotation account per dataset (oktopy celltypes; keys: classes,
+                                 genes, mean, frac, z, n_cells, gene_class, degs, annotation). [atlas] celltypes_dir
+                                 or $<PREFIX>_CELLTYPES_DIR: read both from that folder instead of results/
   claims/untested_reasons.tsv    claim_id, category, reason: why a claim has no test, shown on its page
 """
 import argparse
@@ -302,12 +303,9 @@ def gene_meta(datasets, contrasts, named=(), top=120, labels=None):
 
 
 def celltypes_data(datasets):
-    """Marker dot plots and the annotation account of each dataset (results/celltypes/<dataset>.json)."""
-    d = cfg.RESULTS / "celltypes"
-    if not d.is_dir():
-        return {}
-    out = {ds: json.loads((d / f"{ds}.json").read_text()) for ds in datasets.dataset if (d / f"{ds}.json").exists()}
-    return {"celltypes": out} if out else {}
+    """The cell-type report of each dataset (celltypes/<dataset>.json of oktopy celltypes; folder: celltypes.source_dir)."""
+    from oktopy import celltypes
+    return celltypes.celltypes_data(datasets)
 
 
 def untested_data(db=None):
@@ -410,24 +408,9 @@ def manuscripts_data(db, public=False):
 
 
 def umaps_data(datasets, n=3000):
-    """Embeddings of the datasets (results/umaps/<dataset>.json, e.g. from a project's umap script), thinned to n points
-    each for the page; none: nothing added. Keys: classes, authors, disease, x, y (0..1000), c, a, d (indices)."""
-    d = cfg.RESULTS / "umaps"
-    if not d.is_dir():
-        return {}
-    out = {}
-    for ds in datasets.dataset:
-        f = d / f"{ds}.json"
-        if not f.exists():
-            continue
-        u = json.loads(f.read_text())
-        k = len(u["x"])
-        step = max(1, -(-k // n))
-        keep = range(0, k, step)
-        out[ds] = {"classes": u["classes"], "authors": u.get("authors", []), "disease": u.get("disease", []),
-                   "source": u.get("source", ""), "n_cells_total": u.get("n_cells_total", k),
-                   **{key: [u[key][i] for i in keep] for key in ("x", "y", "c", "a", "d") if key in u}}
-    return {"umaps": out} if out else {}
+    """Embeddings of the datasets (umaps/<dataset>.json of oktopy celltypes), thinned to n points each for the page."""
+    from oktopy import celltypes
+    return celltypes.umaps_data(datasets, n)
 
 
 def species_split():
