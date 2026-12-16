@@ -66,6 +66,13 @@
   interval, per kind, consensus statement and cell class) and `best_model.tsv` (per feature the models that
   reproduce it, ranked); atlas tab "Models vs human" (hidden without animal datasets). Context only: no human rating
   changes.
+- `oktopy repurpose`: drug candidates for the field's disease from the findings that hold (human claims rated
+  Supported / Likely / Partly supported, supported consensus statements, survey DE genes and modules, genetics), each
+  target with its direction; Open Targets, ChEMBL, ClinicalTrials.gov and Europe PMC lookups cached under
+  results/repurpose/cache/; a deterministic score (target support x direction fit x clinical maturity x novelty), five
+  categories, "would worsen" flags, a clinic check against the disease's own drugs. Atlas tab "Drug candidates"
+  (owner-only: left out of `--public` pages unless `[repurpose] public = true`). Labelled as computational hypotheses
+  for research, not treatment advice. docs/repurpose.md.
 
 ## 0.9.0 (2026-12-15)
 
