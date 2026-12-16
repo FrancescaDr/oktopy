@@ -58,7 +58,8 @@ function umapLegend(ds, by) {
 }
 function umapSection(id) {
   const u = UMAP[id]; if (!u) return "";
-  const opts = UMAP_BY.filter(([k]) => umapHas(u, k)), by = umapHas(u, umapState.by) ? umapState.by : "class";
+  const leid = (u.authors || []).length && u.authors.every(x => /^(leiden_|other$)/.test(x));
+  const opts = UMAP_BY.filter(([k]) => umapHas(u, k)).map(([k, t]) => [k, k === "authors" && leid ? "Leiden cluster" : t]), by = umapHas(u, umapState.by) ? umapState.by : "class";
   return `<section class="card umsec" data-ds="${esc(id)}"><div class="sechead"><div><h2>Cells of this dataset</h2><p>${u.x.length.toLocaleString()} of ${(u.n_cells_total || u.x.length).toLocaleString()} cells in a 2-D embedding (${esc(u.source)}). Cell classes keep the same colour on every page.</p></div>
     <div class="controls">Colour by <select data-umctl="by">${opts.map(([k, t]) => `<option value="${k}" ${k === by ? "selected" : ""}>${t}</option>`).join("")}</select></div></div>
     <div class="umctl"><label>Dot size <input type="range" data-umctl="r" min="0.5" max="7" step="0.5" value="${umapState.r}"></label>

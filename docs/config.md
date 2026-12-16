@@ -85,7 +85,13 @@ file system all nodes can read; keep the project folder (config, claims, code) i
 `case_label` (names for the case group), `scope` (what the records are about, for "Ask the atlas"), `examples`,
 `ask_placeholder`, `stop_words`, `region_groups` / `region_group_of` (columns of the data landscape), `key_findings`
 (`[{label, title, text, href}]` cards), `graph_start` (node ids), `template` (a page of the project's own), `extras`
-(`"module:function"` adding tables), `out` (default `reports/atlas.html`).
+(`"module:function"` adding tables), `out` (default `reports/atlas.html`), `celltypes_dir` (a folder holding
+`celltypes/` and `umaps/` read for the dataset pages instead of `results/`, e.g. a trial `oktopy celltypes --out`).
+
+### `[celltypes]` (all optional; `oktopy celltypes`, see [celltypes.md](celltypes.md))
+`n_sub` (cells subsampled by class, 50000), `n_deg` (cells per class for the DEG test, 1500), `n_show` (points in the
+embedding, 6000), `min_cells` (classes shown, 20), `top_genes` (DEGs per class; default 8, 6 with more than 8 classes, 5
+with more than 16), `notes` (TSV with `dataset`, `label_source`, `notes`; default `inventory/celltypes_notes.tsv`).
 
 ### `[server]`
 `instructions` (a file next to `project.toml`) and `examples` (ids quoted in the tool descriptions: a claim, gene,
@@ -143,6 +149,7 @@ Curated gene signatures: `claims/signatures/<paper>.tsv` (`claims/SIGNATURES.md`
 | `OKTOPY_CONFIG` | a config file other than `<project>/config/project.toml` |
 | `<PREFIX>_DATA_ROOT`, `<PREFIX>_WORK`, `<PREFIX>_PYTHON`, `<PREFIX>_R_ENV` | override `[paths]` and `[envs]` |
 | `<PREFIX>_STORE_DB` | the store the server opens |
+| `<PREFIX>_CELLTYPES_DIR` (or `OKTOPY_CELLTYPES_DIR`) | the folder the atlas reads `celltypes/` and `umaps/` from (overrides `[atlas] celltypes_dir`) |
 | `<PREFIX>_MCP_READONLY=1`, `<PREFIX>_MCP_ALLOW_WRITE=1` | stdio server without `add_question`; HTTP server with it |
 | `<PREFIX>_HTTP_HOST`, `PORT`, `<PREFIX>_PUBLIC_URL`, `<PREFIX>_MCP_TOKEN`, `<PREFIX>_ALLOWED_ORIGINS`, `<PREFIX>_RATE_PER_MIN`, `<PREFIX>_SQL_SECONDS` | the HTTP server (`oktopy.mcp_http`) |
 

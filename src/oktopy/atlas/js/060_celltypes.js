@@ -65,7 +65,7 @@ function ctStrip(id) {
   const t = CT[id], a = t.annotation || {}, k = ctKind(t), mc = a.marker_check;
   const items = [["Labels", k === "leiden" ? `no author labels; ${a.n_clusters || (a.mapping || []).length} Leiden clusters labelled by markers` : k === "author" ? `${a.n_author_labels || ""} author labels → ${t.classes.length} classes` : "no author labels"]];
   if (mc && mc.value != null) items.push(["Marker agreement", `<b>${typeof mc.value === "number" && mc.value <= 1 ? ctPct(mc.value) : esc(mc.value)}</b>`]);
-  if (a.flagged) items.push(["Labels flagged", `${a.flagged.length}`]);
+  if (a.flagged) items.push([k === "leiden" ? "Clusters flagged" : "Labels flagged", `${a.flagged.length}`]);
   if (t.n_cells_total) items.push(["Cells", (+t.n_cells_total).toLocaleString()]);
   if (t.n_genes) items.push(["Genes measured", (+t.n_genes).toLocaleString()]);
   const notes = [a.method, a.notes, a.notes_engine].filter(Boolean).map(esc).join(" ");
