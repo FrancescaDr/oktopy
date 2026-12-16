@@ -115,7 +115,8 @@ def read_store(db):
     background = bgt.replace({np.nan: None}).to_dict("records")
     sig = q("""SELECT cs.claim_id c, sg.gene g FROM claim_signature cs
                JOIN signature_gene sg ON cs.signature_id = sg.signature_id""").dropna().drop_duplicates()
-    papers = q("SELECT paper_id id, first_author, year, title, doi, journal_or_preprint journal FROM source "
+    pmid = ", pmid" if "pmid" in [r[1] for r in con.execute("PRAGMA table_info('source')")] else ""
+    papers = q(f"SELECT paper_id id, first_author, year, title, doi{pmid}, journal_or_preprint journal FROM source "
                "WHERE paper_id IN (SELECT DISTINCT paper FROM claim)")
     info = q("SELECT * FROM build_info").iloc[0].to_dict()
     src = q("SELECT paper_id, first_author, year FROM source").set_index("paper_id")

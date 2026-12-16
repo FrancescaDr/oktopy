@@ -40,7 +40,7 @@ function mHeader(doc, kicker) {
   const m = doc.meta || {}, au = doc.authors || [];
   const auth = au.length ? (au.length > 8 ? au.slice(0, 7).join(", ") + ", … " + au[au.length - 1] : au.join(", ")) : (m.first_author ? m.first_author + " et al." : "");
   return `<div class="kicker">${kicker}</div><h1>${esc(doc.title || m.title)}</h1>
-  <div class="mbyline">${esc(auth)}<br><span class="j">${esc(doc.journal || m.journal)}</span> ${esc(doc.year || m.year)}${m.doi ? ` · <a href="https://doi.org/${esc(m.doi)}" target="_blank" rel="noopener">doi:${esc(m.doi)}</a>` : ""}${doc.pmcid ? ` · <a href="https://pmc.ncbi.nlm.nih.gov/articles/${esc(doc.pmcid)}/" target="_blank" rel="noopener">${esc(doc.pmcid)}</a>` : ""}</div>`;
+  <div class="mbyline">${esc(auth)}<br><span class="j">${esc(doc.journal || m.journal)}</span> ${esc(doc.year || m.year)}${m.doi ? ` · <a href="https://doi.org/${esc(m.doi)}" target="_blank" rel="noopener">doi:${esc(m.doi)}</a>` : ""}${doc.pmcid ? ` · <a href="https://pmc.ncbi.nlm.nih.gov/articles/${esc(doc.pmcid)}/" target="_blank" rel="noopener">${esc(doc.pmcid)}</a>` : ""}${pprPmid(doc.pmid) ? ` · <a href="https://pubmed.ncbi.nlm.nih.gov/${esc(pprPmid(doc.pmid))}/" target="_blank" rel="noopener">PubMed</a>` : ""}${pprAcc(doc.paper).length ? ` · data ${pprAcc(doc.paper).join(", ")}` : ""} · ${pprBadge(doc.mode)}</div>`;
 }
 const msState = {head: false, rel: true, all: false};
 const mToggles = () => `<div class="mtog"><label><input type="checkbox" ${msState.head ? "checked" : ""} onchange="msState.head=this.checked;this.closest('.ms').classList.toggle('headline',this.checked)"> Headline claims only</label><label><input type="checkbox" ${msState.rel ? "checked" : ""} onchange="msState.rel=this.checked;this.closest('.ms').classList.toggle('norel',!this.checked)"> Related sentences</label><label><input type="checkbox" ${msState.all ? "checked" : ""} onchange="msState.all=this.checked;this.closest('.ms').classList.toggle('allnotes',this.checked)"> Show all notes</label></div>`;
@@ -80,20 +80,51 @@ function msNotes(doc) {
   <div class="msum"><div><div class="n"><b>${claims.length}</b>claims extracted from this paper</div>${mvbar(claims.map(c => c.verdict))}</div></div>
   <div class="mnotes">${claims.map(c => `<div class="item"><div><q>${esc(c.quote)}</q><span class="loc">${esc(c.location)}</span></div><div>${mCard(doc, c)}</div></div>`).join("")}</div>`;
 }
+// the papers landing: every published paper with its access badge (full text or claims & quotes), its links (DOI,
+// PubMed, data accession) and how its claims fared
+const pprPmid = v => { const x = String(v ?? "").replace(/\.0+$/, "").trim(); return /^\d+$/.test(x) ? x : ""; };
+const pprAccUrl = a => /^https?:\/\//.test(a) ? a : /^GS[EM]\d+$/.test(a) ? `https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=${a}` : /^E-[A-Z]{4}-\d+$/.test(a) ? `https://www.ebi.ac.uk/biostudies/arrayexpress/studies/${a}`
+  : /^EGA[SD]\d+$/.test(a) ? `https://ega-archive.org/${a.startsWith("EGAS") ? "studies" : "datasets"}/${a}` : /^PRJ[A-Z]{2}\d+$/.test(a) ? `https://www.ebi.ac.uk/ena/browser/view/${a}` : /^(phs\d+)/.test(a) ? `https://www.ncbi.nlm.nih.gov/projects/gap/cgi-bin/study.cgi?study_id=${a}`
+  : /^syn\d+$/.test(a) ? `https://www.synapse.org/#!Synapse:${a}` : "";
+function pprAcc(p) {  // accession ids of the datasets this paper produced, linked where the repository is known
+  const txt = D.datasets.filter(d => d.paper === p || d.dataset === p).map(d => d.accession || "").join("; ");
+  const ids = [...new Set((txt.match(/https?:\/\/[^\s;,)]+|\b(?:GS[EM]\d{3,}|E-[A-Z]{4}-\d+|EGA[SD]\d{6,}|PRJ[A-Z]{2}\d+|phs\d{6}(?:\.v\d+\.p\d+)?|syn\d{5,})\b/g) || []))];
+  return ids.map(a => { const u = pprAccUrl(a), lab = /^https?:/.test(a) ? a.replace(/^https?:\/\/(www\.)?/, "").split("/")[0] : a;
+    return u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(lab)}</a>` : esc(lab); });
+}
+function pprLinks(doi, pmid, pmcid, p) {
+  const l = [];
+  if (doi) l.push(`<a href="https://doi.org/${esc(doi)}" target="_blank" rel="noopener">DOI</a>`);
+  if (pmid) l.push(`<a href="https://pubmed.ncbi.nlm.nih.gov/${esc(pmid)}/" target="_blank" rel="noopener">PubMed</a>`);
+  if (pmcid) l.push(`<a href="https://pmc.ncbi.nlm.nih.gov/articles/${esc(pmcid)}/" target="_blank" rel="noopener">PMC</a>`);
+  const acc = pprAcc(p);
+  if (acc.length) l.push(`<span class="pacc">data ${acc.slice(0, 3).join(", ")}${acc.length > 3 ? ` <span title="${esc(acc.slice(3).join(", ").replace(/<[^>]+>/g, ""))}">+${acc.length - 3}</span>` : ""}</span>`);
+  return l.join("");
+}
+const pprBadge = mode => mode === "full" ? `<span class="pbadge full" title="Openly licensed: the full text is shown here with every claim highlighted where it is made">full text available</span>`
+  : mode === "notes" ? `<span class="pbadge notes" title="The licence does not allow the text to be reproduced: shown as the list of its claims with short quotes">claims &amp; quotes only</span>`
+  : `<span class="pbadge none" title="No reading view built for this paper">claims only</span>`;
 pages.papers = () => {
-  const ps = Object.values(MS).sort((a, b) => (a.meta.first_author || a.paper).localeCompare(b.meta.first_author || b.paper));
-  const full = ps.filter(p => p.mode === "full").length;
-  return `<div class="kicker">Annotated papers</div><h1>The papers behind the claims</h1>
-  <p class="lead">Each paper with every sentence a claim was taken from highlighted, coloured by how the claim fared when re-tested across datasets. ${full} of ${ps.length} papers are openly licensed and shown in full; the others as a list of their claims with short quotes.</p>
-  <div class="mleg" style="margin:14px 0 4px">${MVORDER.map(v => `<span style="--c:${MVC(v)}">${esc(v)}</span>`).join("")}</div>
-  <table class="midx"><thead><tr><th>Paper</th><th>Claims and their ratings</th><th>Shown as</th></tr></thead><tbody>${ps.map(p => { const vs = Object.values(p.claims).map(c => c.verdict);
-    return `<tr data-href="#paper/${enc(p.paper)}"><td><div class="t">${esc(p.title || p.meta.title)}</div><div class="sub">${esc(p.meta.first_author)} ${esc(p.meta.year)} · ${esc(p.meta.journal)}</div></td>
-    <td style="width:340px"><div class="sub">${vs.length} claims</div>${mvbar(vs, false)}</td><td class="sub" style="width:130px">${p.mode === "full" ? "full text, annotated" : "claims and quotes"}</td></tr>`; }).join("")}</tbody></table>`;
+  const pub = D.claims.filter(c => !isF(c)), byP = {}; for (const c of pub) (byP[c.paper] ??= []).push(c);
+  const meta = Object.fromEntries((D.papers || []).map(p => [p.id, p]));
+  const ids = [...new Set([...Object.keys(MS), ...Object.keys(byP).filter(p => meta[p])])];
+  const row = id => { const doc = MS[id], m = meta[id] || {}, dm = doc?.meta || {};
+    return {id, doc, first: dm.first_author || m.first_author || id, year: dm.year || (m.year ? Math.round(m.year) : ""), title: doc?.title || dm.title || m.title || id,
+      journal: dm.journal || m.journal || "", doi: dm.doi || m.doi || "", pmid: pprPmid(doc?.pmid || m.pmid), pmcid: doc?.pmcid || "", mode: doc?.mode || "",
+      vs: doc ? Object.values(doc.claims).map(c => c.verdict) : (byP[id] || []).map(c => c.verdict || "Untested")}; };
+  const ps = ids.map(row).sort((a, b) => String(a.first).localeCompare(String(b.first)) || String(a.year).localeCompare(String(b.year)));
+  const full = ps.filter(p => p.mode === "full").length, notes = ps.filter(p => p.mode === "notes").length;
+  return `<div class="pgwide"><div class="kicker">Annotated papers</div><h1>The papers behind the claims</h1>
+  <p class="lead">Each paper with every sentence a claim was taken from highlighted, coloured by how the claim fared when re-tested across datasets. <b>${full}</b> of ${ps.length} papers are openly licensed and readable here in full; ${notes ? `<b>${notes}</b> are shown as the list of their claims with short quotes, because their licence does not allow the text to be reproduced.` : ""} Links go to the publisher (DOI), PubMed and the data repository.</p>
+  <div class="ptop"><div class="mleg">${MVORDER.map(v => `<span style="--c:${MVC(v)}">${esc(v)}</span>`).join("")}</div><div class="mleg pbl">${pprBadge("full")}${pprBadge("notes")}</div></div>
+  <table class="midx pidx"><thead><tr><th>Paper</th><th>Access</th><th>Claims and their ratings</th></tr></thead><tbody>${ps.map(p =>
+    `<tr${p.doc ? ` data-href="#paper/${enc(p.id)}"` : ""}><td><div class="t">${esc(p.title)}</div><div class="sub">${esc(p.first)} ${esc(p.year)}${p.journal ? " · " + esc(p.journal) : ""}</div><div class="plinks">${pprLinks(p.doi, p.pmid, p.pmcid, p.id)}</div></td>
+    <td class="pacol">${pprBadge(p.mode)}</td><td class="pvcol"><div class="sub">${p.vs.length} claims</div>${mvbar(p.vs, false)}</td></tr>`).join("")}</tbody></table></div>`;
 };
 pages.paper = id => {
   const doc = MS[id]; if (!doc) return `<div class="empty">No annotated version of ${esc(id)}.</div>`;
   const m = doc.meta || {};
-  return `<div class="ms${msState.head ? " headline" : ""}${msState.rel ? "" : " norel"}${msState.all ? " allnotes" : ""}"><div class="crumb"><a href="#papers">Papers</a> › ${esc((m.first_author || id) + " " + (m.year || ""))}</div>${doc.mode === "full" ? msFull(doc) : msNotes(doc)}</div>`;
+  return `<div class="ms pgwide${msState.head ? " headline" : ""}${msState.rel ? "" : " norel"}${msState.all ? " allnotes" : ""}"><div class="crumb"><a href="#papers">Papers</a> › ${esc((m.first_author || id) + " " + (m.year || ""))}</div>${doc.mode === "full" ? msFull(doc) : msNotes(doc)}</div>`;
 };
 function msFocus(id, scroll) {
   const cd = document.getElementById("mcard-" + id); if (!cd) return;
