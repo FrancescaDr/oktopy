@@ -112,3 +112,5 @@ RT-qPCR, western blot, cell or animal models. Each becomes one record in `claims
 - An experiment already stored as a claim (an imaging-only claim, or an experiment inside a claim's `method`) is
   converted: the record keeps the old claim id in `former_claim_id`, the claim is removed (or reduced to its
   sequencing part), and `[experiment] claim_modalities` lists the modality so the checks catch the next one.
+- Only when the user decides that such a claim is a conclusion of the paper that no sequencing claim states, it stays
+  a claim: write the reason in its `kept_as_claim` field and add a record of the experiment that links to it.

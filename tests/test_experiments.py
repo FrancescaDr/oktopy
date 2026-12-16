@@ -118,6 +118,19 @@ def test_no_experiment_is_stored_as_a_claim_too():
     assert ("p2020-E01", "quote") in fields(p)
 
 
+def test_a_claim_kept_as_a_claim_may_rest_on_an_experiment():
+    """kept_as_claim: an imaging claim the paper states as a conclusion, which no sequencing claim states, stays a claim
+    when it says why and a record documents its experiment; the record may link to it."""
+    kept = SEQ + [claim("p2020-C04", modality="imaging", direction="enriched", comparison="marker+ vs marker- cells",
+                        kept_as_claim="a conclusion of the paper that no sequencing claim states")]
+    rec = record("p2020-E01", ["p2020-C04"], comparison="marker+ vs marker- cells", direction="enriched")
+    assert check([rec], kept) == []  # the same comparison text needs no contrast rule and no note
+    assert ("p2020-C04", "kept_as_claim") in fields(check([], kept))  # no record documents the experiment
+    seq = SEQ + [claim("p2020-C06", kept_as_claim="why")]
+    assert ("p2020-C06", "kept_as_claim") in fields(check([], seq))  # a sequencing claim needs no exception
+    assert ("p2020-E01", "claims") in fields(check([rec], CLAIMS))  # without the field the link still fails
+
+
 # ---------------------------------------------------------------- 5. the experiment supports the linked claim
 def test_agreement_with_the_linked_claim():
     claims = CLAIMS + [claim("p2020-C05", claim_type="composition", direction="enriched")]

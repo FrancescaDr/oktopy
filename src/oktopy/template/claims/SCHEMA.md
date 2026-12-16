@@ -38,6 +38,9 @@ Rules (`oktopy merge`, `pytest tests`):
 - A record is never also a claim: no claim has a modality from `[experiment] claim_modalities`, no claim keeps a
   record's `former_claim_id`, no claim has a record's quote, and no two records share paper, panel, targets and
   comparison.
+- One exception: a claim the paper states as a conclusion, which rests only on an experiment and which no sequencing
+  claim states, stays a claim when its `kept_as_claim` field says why. A record must document its experiment, and
+  records may link to it.
 - `confirms` and `direction_only`: the record's direction agrees with each linked claim's (up, enriched and
   associated_pos against down, depleted and associated_neg), and its comparison resolves to the claim's contrast
   through `config/contexts.toml`. A record that tested another grouping (another stage, a subset of cases) starts a

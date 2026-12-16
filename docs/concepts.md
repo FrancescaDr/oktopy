@@ -53,7 +53,9 @@ with and without them. The atlas shows them on the claim pages, lets readers fil
 validation", and lists them on the gene pages.
 
 An experiment is never also a claim. A project lists in `[experiment] claim_modalities` the modalities that only
-experiments have (e.g. `imaging`); a claim with one of them fails the checks. A claim that was converted to an
+experiments have (e.g. `imaging`); a claim with one of them fails the checks, unless its `kept_as_claim` field says
+why it stays a claim (a conclusion of the paper that no sequencing claim states) and a record documents its
+experiment. A claim that was converted to an
 experiment keeps its old id in `former_claim_id`: the atlas sends links to the old id to the experiment, and the
 release diff reports the old id as moved, not removed. `oktopy merge` and the project tests check every record
 (`oktopy.experiments.check`): the schema, the id order, links to sequencing claims of the same paper, no experiment

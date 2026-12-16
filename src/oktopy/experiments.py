@@ -48,6 +48,9 @@ NOT_A_CONTRAST = {"within", "unassigned", "not_available", ""}
 NO_CONTRAST_TYPES = {"state_existence", "other", "trajectory"}
 # a record whose comparison resolves to another contrast than its claim's says so in its notes with these words
 COMPARISON_NOTE = "comparison differs"
+# claim field: why a claim that rests only on experiment modalities stays a claim (a conclusion of the paper that no
+# sequencing claim states); such a claim needs a record that documents the experiment
+KEPT = "kept_as_claim"
 
 
 def sign(direction):
@@ -135,11 +138,16 @@ def check(groups, claims, *, claim_contrast, contrast_of, kind_of, aliases=None,
     only = set(claim_modalities)
     aliases = aliases or {}
 
-    # claims: no modality reserved for experiments (rule 4)
+    # claims: no modality reserved for experiments (rule 4), unless the claim says why it is kept as a claim
+    kept = {c.get("id") for c in claims if str(c.get(KEPT) or "").strip()}
     for c in claims:
         mods = set(as_list(c.get("modality")))
-        if mods & only:
-            add(c.get("id"), "modality", f"{', '.join(sorted(mods & only))} belongs in an experiment record, not a claim")
+        if mods & only and c.get("id") not in kept:
+            add(c.get("id"), "modality", f"{', '.join(sorted(mods & only))} belongs in an experiment record, not a claim"
+                                         f" (or say in {KEPT} why it stays a claim)")
+        elif c.get("id") in kept and not mods & only:
+            add(c.get("id"), KEPT, f"set only on a claim that rests on {', '.join(sorted(only)) or 'experiment modalities'}")
+    linked_any = set()
 
     seen_ids, former, quotes, keys = set(), {}, {}, {}
     claim_quotes = {str(c.get("quote") or "").strip().lower(): c.get("id") for c in claims if c.get("quote")}
@@ -198,6 +206,7 @@ def check(groups, claims, *, claim_contrast, contrast_of, kind_of, aliases=None,
             linked = as_list(r.get("claims"))
             if not linked:
                 add(eid, "claims", "links to no claim")
+            linked_any.update(linked)
             for cid in linked:
                 c = by_id.get(cid)
                 # 2. the linked claim exists and is of the same paper
@@ -208,7 +217,7 @@ def check(groups, claims, *, claim_contrast, contrast_of, kind_of, aliases=None,
                     add(eid, "claims", f"{cid} is a claim of {c.get('paper')}, not of {pid}")
                 # 3. the linked claim rests on sequencing, not only on experiment modalities
                 mods = set(as_list(c.get("modality")))
-                if mods and mods <= only:
+                if mods and mods <= only and cid not in kept:
                     add(eid, "claims", f"{cid} rests only on {', '.join(sorted(mods))}: link a sequencing claim")
                 # 5. the experiment agrees with what its result says about the claim
                 cdir, ccode = c.get("direction"), claim_contrast.get(cid, "")
@@ -216,7 +225,8 @@ def check(groups, claims, *, claim_contrast, contrast_of, kind_of, aliases=None,
                     if not same_direction(direction, cdir):
                         add(eid, "direction", f"{result}: {direction} does not agree with {cid} ({cdir})")
                     rcode = contrast_of(comp)
-                    if (not rcode or rcode != ccode) and COMPARISON_NOTE not in notes:
+                    same_text = comp.lower() == str(c.get("comparison") or "").strip().lower()
+                    if not same_text and (not rcode or rcode != ccode) and COMPARISON_NOTE not in notes:
                         add(eid, "comparison", f"{result}: '{comp}' resolves to '{rcode or 'no contrast'}', {cid} to "
                                                f"'{ccode or 'no contrast'}'; explain in notes ('{COMPARISON_NOTE}: ...')")
                 elif result == "contradicts":
@@ -232,6 +242,8 @@ def check(groups, claims, *, claim_contrast, contrast_of, kind_of, aliases=None,
                 elif result == "not_significant":
                     if comp.lower() == NO_COMPARISON:
                         add(eid, "result", "not_significant needs a comparison")
+    for cid in sorted(k for k in kept if k and k not in linked_any and set(as_list(by_id[k].get("modality"))) & only):
+        add(cid, KEPT, "kept as a claim, but no experiment record documents its experiment")
     return problems
 
 

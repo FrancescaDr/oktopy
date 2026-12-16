@@ -17,7 +17,9 @@ project without experiment files is built and rated exactly as by 0.7.0.
   order; links to existing sequencing claims of the same paper; no experiment stored also as a claim (modality,
   former claim id, quote, same panel, targets and comparison); a `confirms` or `direction_only` record agrees with
   its claim in direction and contrast (another grouping only with a "Comparison differs:" note), `contradicts` is
-  opposite, `no_contrast` links no two-group directional claim; targets are gene symbols.
+  opposite, `no_contrast` links no two-group directional claim; targets are gene symbols. A record whose comparison
+  is the claim's own text needs no contrast rule. A claim that rests only on an experiment modality may stay a claim
+  when its new optional field `kept_as_claim` says why and a record documents its experiment.
 - Store: tables `experiment` and `experiment_claim` (SQLite, and `claims/store/experiment.tsv`,
   `experiment_claim.tsv`). Knowledge graph: node type `experiment`, edges `checks`, `measures_gene`, `reports`.
   MCP: `get_claim` returns the claim's experiments, `search_claims` takes `has_experiment` and `assay`, `gene`
