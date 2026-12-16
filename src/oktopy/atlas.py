@@ -451,6 +451,8 @@ def synthesis_data(db):
             t = pd.read_sql(f"SELECT * FROM synthesis_{k}", con).dropna()
             out[k] = dict(zip(t.iloc[:, 0], t.iloc[:, 1]))
     con.close()
+    from .synthesis import rules
+    out["rules"] = rules()  # the rating rule, for the consensus page's explanation
     return {"synthesis": out}
 
 

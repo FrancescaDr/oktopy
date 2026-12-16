@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased 0.10.0
+
+- Story and consensus pages (atlas): the Story uses the full width with its prose in two balanced columns and says
+  its order at the top: human tissue first by stratum, then every model on its own, then the comparison across
+  species; within each part, paragraphs (by the statements they cite; the prose is not changed) and statements run
+  strongest first (supported with high certainty, partly supported, contested, inconclusive, contradicted, not yet
+  tested), with the clearest human findings first. Statement strips draw only the comparisons their statements were
+  tested in, at a fixed width with abbreviated headers (full name on hover), scroll inside the figure instead of
+  wrapping, clamp the statement to two lines and show ten rows before "show all". The consensus page explains how a
+  statement is built (members, weights, thresholds, certainty, why the comparison dots are context only, a worked
+  example from the field's own statements), puts the consistent statements first, then partly supported (light
+  green), contested (amber), inconclusive, not holding and not yet tested. The store's synthesis data carry the rule
+  (`synthesis.rules()`). No statement or claim is rated differently.
+
 ## 0.9.0 (2026-12-15)
 
 Why each claim is untested, and tests for subpopulations and within-group comparisons. A project that changes no
