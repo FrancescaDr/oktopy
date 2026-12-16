@@ -1,0 +1,12 @@
+/* drug candidates (oktopy repurpose) */
+.rp-banner{border-left:3px solid var(--warn);padding:8px 12px;margin:12px 0 4px;font-size:14px;color:var(--ink2);max-width:var(--measure)}
+.rp-cat{display:inline-flex;align-items:center;gap:5px;font-size:12px;white-space:nowrap}
+.rp-cat i{width:9px;height:9px;display:inline-block}
+.rp-dir{font-weight:700}.rp-up{color:var(--pos)}.rp-down{color:var(--neg)}
+.rp-flag{color:var(--crit);cursor:help}
+.rp-big{font:600 34px/1.1 var(--serif);margin:6px 0 8px}
+.rp-known{font-size:13px;padding:2px 0;border-bottom:1px solid var(--grid)}
+.rp-cols{columns:2;column-gap:28px;font-size:13px}.rp-cols>div{break-inside:avoid;padding:3px 0}
+.rp-paper{font-size:13.5px;padding:4px 0;border-bottom:1px solid var(--grid)}
+.rp-table td{vertical-align:top}
+@media (max-width:760px){.rp-cols{columns:1}}

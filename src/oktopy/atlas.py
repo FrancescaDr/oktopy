@@ -19,6 +19,7 @@ config/project.toml [atlas], all optional:
   region_groups, region_group_of columns of the data landscape (default: one per region)
   key_findings                   [{label, title, text, href}] cards on the overview
   graph_start                    knowledge-graph node ids to start from
+  repo_url, data_url             links on the home page (repo_url default: [release] public_repository)
   template                       a project's own page (path from the repository); default the engine's
   dataset_kind, data_note        wording of the datasets page and the data section (default: single-nucleus,
                                  brain-bank ancestry note)
@@ -32,9 +33,10 @@ The engine's page shows the biology sections only when a project's extras provid
 
 Optional inputs the page picks up when they exist (none: nothing added):
   raw/manuscripts/index.tsv      annotated papers (oktopy manuscripts --fetch) shown inside the page at #papers
-  results/umaps/<dataset>.json   embeddings for the dataset pages
-  results/celltypes/<dataset>.json  marker dot plot and annotation account per dataset (keys: classes, genes, mean,
-                                 frac, n_cells, gene_class, annotation)
+  results/umaps/<dataset>.json   embeddings for the dataset pages (oktopy celltypes)
+  results/celltypes/<dataset>.json  DEG heatmap and annotation account per dataset (oktopy celltypes; keys: classes,
+                                 genes, mean, frac, z, n_cells, gene_class, degs, annotation). [atlas] celltypes_dir
+                                 or $<PREFIX>_CELLTYPES_DIR: read both from that folder instead of results/
   claims/untested_reasons.tsv    claim_id, category, reason: why a claim has no test, shown on its page
 """
 import argparse
@@ -54,10 +56,29 @@ from oktopy import kg
 
 ROOT = cfg.REPO
 ATLAS = cfg.CONFIG.get("atlas", {})
-TEMPLATE = Path(__file__).with_name("atlas_template.html")
+PARTS = Path(__file__).with_name("atlas")  # the page in parts: shell.html, css/*.css and js/*.js, joined in name order
+
+
+def template_text(template=None):
+    """The page template: a project's own file ([atlas] template) or the parts under oktopy/atlas joined into one
+    self-contained HTML file (CSS files into the <style>, script files into the one <script>, each in name order)."""
+    if template is not None:
+        return Path(template).read_text()
+    css = "".join(f.read_text() for f in sorted((PARTS / "css").glob("*.css")))
+    js = "".join(f.read_text() for f in sorted((PARTS / "js").glob("*.js")))
+    shell = (PARTS / "shell.html").read_text()
+    page = shell.replace("@@CSS@@\n", css, 1).replace("@@JS@@\n", js, 1)
+    missing = [m for m in ("@@CSS@@", "@@JS@@") if m in page]
+    if missing or not css or not js:
+        raise RuntimeError(f"atlas template: {', '.join(missing) or 'no css/js parts'} in {PARTS}: "
+                           "the page would ship without its style or its script")
+    return page
+
+
+TEMPLATE = None  # default: template_text() joins the parts
 FIELD_KEYS = ("title", "headline", "lead", "crumb", "disease", "case_label", "scope", "examples", "ask_placeholder",
               "stop_words", "region_groups", "region_group_of", "key_findings", "graph_start", "regions_label",
-              "dataset_kind", "data_note", "organ", "brand", "noun")
+              "dataset_kind", "data_note", "organ", "brand", "noun", "repo_url", "data_url")
 
 
 def recs(df, digits=4):
@@ -101,7 +122,8 @@ def read_store(db):
     background = bgt.replace({np.nan: None}).to_dict("records")
     sig = q("""SELECT cs.claim_id c, sg.gene g FROM claim_signature cs
                JOIN signature_gene sg ON cs.signature_id = sg.signature_id""").dropna().drop_duplicates()
-    papers = q("SELECT paper_id id, first_author, year, title, doi, journal_or_preprint journal FROM source "
+    pmid = ", pmid" if "pmid" in [r[1] for r in con.execute("PRAGMA table_info('source')")] else ""
+    papers = q(f"SELECT paper_id id, first_author, year, title, doi{pmid}, journal_or_preprint journal FROM source "
                "WHERE paper_id IN (SELECT DISTINCT paper FROM claim)")
     info = q("SELECT * FROM build_info").iloc[0].to_dict()
     src = q("SELECT paper_id, first_author, year FROM source").set_index("paper_id")
@@ -112,7 +134,7 @@ def read_store(db):
             named.setdefault(g, set()).add(r.id)
     in_sig = sig.groupby("g").c.apply(set).to_dict()
     gene_claims = {g: [sorted(named.get(g, set())), sorted(in_sig.get(g, set()) - named.get(g, set()))]
-                   for g in set(named) | set(in_sig)}
+                   for g in sorted(set(named) | set(in_sig))}
     ds["label"] = ds.apply(lambda d: dataset_label(d, src), axis=1) if len(ds) else []
     staging = cfg.CLAIMS.get("staging_field", "staging")  # the project's staging column, shown as "Staging"
     if staging != "staging" and staging in ds:
@@ -189,6 +211,8 @@ def field():
     f = {k: ATLAS[k] for k in FIELD_KEYS if k in ATLAS}
     f.setdefault("title", p.get("title", "Claim atlas"))
     f.setdefault("lead", p.get("description", ""))
+    if cfg.PUBLIC_REPOSITORY:  # links on the home page ([atlas] repo_url, else [release] public_repository)
+        f.setdefault("repo_url", cfg.PUBLIC_REPOSITORY)
     return f
 
 
@@ -208,7 +232,26 @@ def data(db, public=False):
         public=bool(public), links={"question_form": question_form()} if public else {},
         kg=knowledge_graph(db, public), **species_split(), **synthesis_data(db), **groups_data(db),
         **umaps_data(s["datasets"]), **celltypes_data(s["datasets"]), **manuscripts_data(db, public),
-        **untested_data())
+        **untested_data(db), **evidence_data(db), **section_data(db, public))
+
+
+# 0.10 page sections, each in its own module with atlas_data(db, public) -> dict of tables for the page (or {} when the
+# project has not run that step). A module that does not exist yet is skipped; any other error is raised.
+SECTIONS = ("glossary", "celltypes", "datasets_report", "survey", "timeline", "translation", "repurpose")
+
+
+def section_data(db, public=False):
+    out = {}
+    for name in SECTIONS:
+        try:
+            mod = importlib.import_module(f"oktopy.{name}")
+        except ModuleNotFoundError as e:
+            if e.name != f"oktopy.{name}":
+                raise
+            continue
+        if hasattr(mod, "atlas_data"):
+            out.update(mod.atlas_data(db, public) or {})
+    return out
 
 
 def gene_meta(datasets, contrasts, named=(), top=120, labels=None):
@@ -269,21 +312,83 @@ def gene_meta(datasets, contrasts, named=(), top=120, labels=None):
 
 
 def celltypes_data(datasets):
-    """Marker dot plots and the annotation account of each dataset (results/celltypes/<dataset>.json)."""
-    d = cfg.RESULTS / "celltypes"
-    if not d.is_dir():
-        return {}
-    out = {ds: json.loads((d / f"{ds}.json").read_text()) for ds in datasets.dataset if (d / f"{ds}.json").exists()}
-    return {"celltypes": out} if out else {}
+    """The cell-type report of each dataset (celltypes/<dataset>.json of oktopy celltypes; folder: celltypes.source_dir)."""
+    from oktopy import celltypes
+    return celltypes.celltypes_data(datasets)
 
 
-def untested_data():
-    """Why claims have no test (claims/untested_reasons.tsv: claim_id, category, reason)."""
+def untested_data(db=None):
+    """Why claims have no test: the store's claim_untested and untested_counts (oktopy.untested, 0.9.0), else the
+    curated claims/untested_reasons.tsv (claim_id, category, reason). untested: {claim: [category label, reason, code,
+    fix, category]}; untested_counts: [{category, code, label, n}]."""
+    if db is not None:
+        con = sqlite3.connect(db)
+        have = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        u = pd.read_sql("SELECT * FROM claim_untested", con) if "claim_untested" in have else None
+        n = pd.read_sql("SELECT * FROM untested_counts", con) if "untested_counts" in have else None
+        con.close()
+        if u is not None and len(u):
+            u = u.fillna("")
+            out = {"untested": {r.claim_id: [r.label, r.reason, r.code, r.fix, r.category] for r in u.itertuples()}}
+            if n is not None and len(n):
+                n["n"] = pd.to_numeric(n.n, errors="coerce").fillna(0).astype(int)
+                out["untested_counts"] = recs(n.fillna(""))
+            return out
     f = cfg.REPO / "claims" / "untested_reasons.tsv"
     if not f.exists():
         return {}
     t = pd.read_csv(f, sep="\t", dtype=str).fillna("")
     return {"untested": {r.claim_id: [r.category, r.reason] for r in t.itertuples()}}
+
+
+def evidence_data(db):
+    """The numbers behind each claim's rating for the claim page's evidence card (oktopy 0.8.0; store tables from
+    oktopy.build_store.load_evidence, each optional): per-dataset tests as pooled (rt), leave one donor out (lodo),
+    donor downsampling (down), other methods (mv), the meta step (meta). Rows of datasets not in the store are left
+    out (a public store keeps its own datasets only)."""
+    con = sqlite3.connect(db)
+    have = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    in_store = {r[0] for r in con.execute("SELECT dataset FROM dataset")}
+    out = {}
+
+    def q(table, cols):
+        """The columns of `cols` ({column: short name}) the table has; older stores or smaller projects lack some."""
+        got = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+        sel = ", ".join(f'"{k}" AS "{v}"' for k, v in cols.items() if k in got)
+        t = pd.read_sql(f"SELECT {sel} FROM {table}", con) if "claim_id" in got else pd.DataFrame()
+        return t
+
+    def keep(t):
+        return t[t.d.isin(in_store)] if "d" in t else t.iloc[0:0]
+
+    def flag(t, cols):
+        for k in cols:
+            if k in t:
+                t[k] = t[k].astype(str).str.lower().eq("true")
+        return t
+
+    if "rating_test" in have:
+        t = q("rating_test", {"claim_id": "c", "dataset": "d", "role": "role", "template_used": "tpl", "outcome": "o",
+                              "zo": "zo", "d": "smd", "se_d": "se", "weight": "w", "flag": "flag", "cohort": "cohort"})
+        out["rt"] = recs(keep(t), 3)
+    if "perturbation_lodo" in have:
+        t = q("perturbation_lodo", {"claim_id": "c", "dataset": "d", "variant": "v", "fragile": "fragile",
+                                    "influential_donor": "infl", "drops": "drops", "drops_changed": "dc"})
+        out["lodo"] = recs(keep(flag(t, ["fragile"])))
+    if "perturbation_downsample" in have:
+        t = q("perturbation_downsample", {"claim_id": "c", "dataset": "d", "fraction": "f",
+                                          "share_reproduced": "sr"})
+        out["down"] = recs(keep(t), 2)
+    if "multiverse_agreement" in have:
+        t = q("multiverse_agreement", {"claim_id": "c", "dataset": "d", "method": "m", "outcome_method": "om",
+                                       "same_outcome": "same", "method_calibrated": "cal"})
+        out["mv"] = recs(keep(flag(t, ["same", "cal"])))
+    if "claim_meta" in have:
+        out["meta"] = recs(q("claim_meta", {"claim_id": "c", "variant": "v", "scope": "scope", "k": "k", "z": "z",
+                                            "p": "p", "I2": "I2", "robustness": "rob"}), 3)
+    out = {k: v for k, v in out.items() if v}
+    con.close()
+    return {"evid": out} if out else {}
 
 
 def manuscripts_data(db, public=False):
@@ -312,24 +417,9 @@ def manuscripts_data(db, public=False):
 
 
 def umaps_data(datasets, n=3000):
-    """Embeddings of the datasets (results/umaps/<dataset>.json, e.g. from a project's umap script), thinned to n points
-    each for the page; none: nothing added. Keys: classes, authors, disease, x, y (0..1000), c, a, d (indices)."""
-    d = cfg.RESULTS / "umaps"
-    if not d.is_dir():
-        return {}
-    out = {}
-    for ds in datasets.dataset:
-        f = d / f"{ds}.json"
-        if not f.exists():
-            continue
-        u = json.loads(f.read_text())
-        k = len(u["x"])
-        step = max(1, -(-k // n))
-        keep = range(0, k, step)
-        out[ds] = {"classes": u["classes"], "authors": u.get("authors", []), "disease": u.get("disease", []),
-                   "source": u.get("source", ""), "n_cells_total": u.get("n_cells_total", k),
-                   **{key: [u[key][i] for i in keep] for key in ("x", "y", "c", "a", "d") if key in u}}
-    return {"umaps": out} if out else {}
+    """Embeddings of the datasets (umaps/<dataset>.json of oktopy celltypes), thinned to n points each for the page."""
+    from oktopy import celltypes
+    return celltypes.umaps_data(datasets, n)
 
 
 def species_split():
@@ -353,6 +443,8 @@ def synthesis_data(db):
             t = pd.read_sql(f"SELECT * FROM synthesis_{k}", con).dropna()
             out[k] = dict(zip(t.iloc[:, 0], t.iloc[:, 1]))
     con.close()
+    from .synthesis import rules
+    out["rules"] = rules()  # the rating rule, for the consensus page's explanation
     return {"synthesis": out}
 
 
@@ -410,9 +502,9 @@ def groups_data(db):
     return {"groups": out} if out else {}
 
 
-def render(d, template=TEMPLATE):
+def render(d, template=None):
     f = d.get("field", {})
-    page = Path(template).read_text()
+    page = template_text(template)
     page = page.replace("__TITLE__", _html.escape(f.get("title", "Claim atlas")))
     page = page.replace("__BRAND__", _html.escape(f.get("brand", f.get("title", "Claim atlas"))))
     return page.replace("/*__DATA__*/null", json.dumps(d, separators=(",", ":"), default=str))
@@ -444,6 +536,12 @@ def main(argv=None):
     if not db.exists():
         sys.exit(f"no claim store at {db}: run `oktopy store` first")
     d = data(db, a.public)
+    if a.public:  # a public page is built from a release store: the private datasets are gone from it, and the
+        # sections that read results/ by dataset (cell types, embeddings) follow that store's dataset table
+        held = sorted({x["dataset"] for x in d["datasets"]} & set(cfg.PRIVATE_DATASETS))
+        if held:
+            sys.exit(f"{db} still holds private datasets ({', '.join(held)}): build the public atlas from a release "
+                     f"store (`oktopy release VERSION`, then `oktopy atlas --public --db <release>/claim_store.sqlite`)")
     if ATLAS.get("extras"):
         d.update(_call(ATLAS["extras"], d, a.public) or {})
     if ATLAS.get("gene_meta") and not d.get("genes"):  # the Genes pages from the DE cache (opt-in)

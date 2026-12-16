@@ -54,7 +54,12 @@ run(`location.hash = "#methods"; route();`); ok(/How this \w[\w ]* was made/.tes
 for (const d of run(`D.datasets.slice(0, 3).map(d => d.dataset)`)) { run(`location.hash = "#dataset/" + ${JSON.stringify(d)}; route();`); ok(main().length > 0, "dataset " + d + " renders"); }
 // cell-type annotation (results/celltypes) and the other species' tests on the dataset pages
 for (const d of run(`Object.keys(D.celltypes || {})`)) { run(`location.hash = "#dataset/" + ${JSON.stringify(d)}; route();`);
-  ok(main().includes("How the cells were annotated") && main().includes('class="dotplot"'), "dataset " + d + " shows its annotation and dot plot"); }
+  ok(main().includes("How the cells were annotated"), "dataset " + d + " shows how its cells were annotated");
+  // the genes section needs genes: a dataset with one class has no one-vs-rest DEGs. The heatmap is the default
+  // view, the dot plot is behind the toggle.
+  if (run(`(D.celltypes[${JSON.stringify(d)}].genes || []).length`))
+    ok(main().includes("Genes that mark each class") && /class="cthm"/.test(main()),
+       "dataset " + d + " shows the genes that mark each class"); }
 for (const d of run(`[...new Set((GRPD.species_tests || []).map(e => e.d))]`)) { run(`location.hash = "#dataset/" + ${JSON.stringify(d)}; route();`);
   ok(main().includes("as context"), "dataset " + d + " shows the other species' tests"); }
 // annotated papers inside the page
