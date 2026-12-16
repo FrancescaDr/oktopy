@@ -36,6 +36,7 @@ Re-tests, rating, store
 Built on the claims
   timeline    studies in publication order: what each added (new / repeat / contradicting, contribution score),
               saturation and blind spots (results/timeline/); --out DIR, --dates TSV, --equivalence TSV
+  translation do the human findings that hold reproduce in each animal model (results/translation/); context only
 Robustness
   registry    validate the method registry (oktopy/methods.toml); --md OUT writes it as a page
   calibrate   de|sets|scores|composition|state|summary DATASET...: null checks of the current tests (results/robustness/)

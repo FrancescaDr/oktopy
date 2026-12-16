@@ -59,6 +59,13 @@
   missing datasets with what each would add. Human and each species apart; ratings unchanged. Outputs in
   `results/timeline/`; the atlas reads them (or `$OKTOPY_TIMELINE_DIR`); `--public` pages read
   `timeline_public.json` (no private papers or datasets).
+- Mouse models against the human disease (`oktopy translation`, `oktopy.translation`; docs/translation.md): every
+  human claim, consensus statement and data-derived survey finding that holds is checked in each animal model, the
+  models kept apart (from the cross-species tests, and the DE cache with one-to-one orthologues for survey findings).
+  Outputs `results/translation/feature_model.tsv`, `model_fidelity.tsv` (share reproduced per model with a Wilson 95%
+  interval, per kind, consensus statement and cell class) and `best_model.tsv` (per feature the models that
+  reproduce it, ranked); atlas tab "Models vs human" (hidden without animal datasets). Context only: no human rating
+  changes.
 
 ## 0.9.0 (2026-12-15)
 
