@@ -1,0 +1,30 @@
+/* home (0.10): explore grid, consensus one-liners, links; glossary page */
+.hxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 26px;margin:6px 0 10px}
+a.hx{display:flex;flex-direction:column;gap:5px;padding:11px 2px 12px;border-top:1px solid var(--ink);color:var(--ink);text-decoration:none}
+a.hx:hover .hxk{color:var(--accent)}
+.hxk{font:600 15px/1.25 var(--sans)}
+.hxn{font-size:12.5px;color:var(--ink2)}.hxn b{font:600 24px/1 var(--serif);color:var(--ink);margin-right:2px}
+.hxv{min-height:12px;line-height:1.3}.hxv canvas{display:block}
+.hxd{font-size:13px;line-height:1.45;color:var(--ink2)}
+.hxsq{display:inline-flex;flex-wrap:wrap;gap:2px;max-width:220px}.hxsq i{display:block;width:9px;height:9px}
+.hxg{display:inline-flex;flex-wrap:wrap;gap:3px}
+.homest{list-style:none;padding:0;margin:4px 0 8px;max-width:var(--measure)}
+.homest li{padding:7px 0;border-bottom:1px solid var(--grid);cursor:pointer;font-size:15px}.homest li:hover .t{color:var(--accent)}
+.homest .cdots{margin:0 6px 0 2px}
+.homelinks{margin-top:8px}
+.ov2{columns:2;column-gap:28px}.ov2 li{break-inside:avoid}
+@media (max-width:760px){.ov2{columns:1}}
+details.ovmore{margin:4px 0 8px}
+.glsidx{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px 26px;margin:14px 0 4px;font-size:13px}
+.glsidx b{display:block;font:600 11px/1.6 var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.glsidx a{display:block;line-height:1.6}.glsidx a.on{font-weight:600}
+.glsgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:4px 34px}
+@media (max-width:900px){.glsgrid{grid-template-columns:1fr}}
+.glsent{padding:12px 10px 10px;border-top:1px solid var(--line);scroll-margin-top:80px}
+.glsent.on{background:var(--accent-soft)}
+.glsent h3{margin:0 0 4px;font:600 16px/1.3 var(--sans)}.glsent h3 a{color:var(--ink);text-decoration:none}
+.glssw{display:inline-block;width:11px;height:11px;margin-right:7px;vertical-align:0}
+.glsshort{margin:2px 0 6px;font:16px/1.45 var(--serif);color:var(--ink)}
+.glsent p{margin:4px 0;font-size:13.5px;line-height:1.5;color:var(--ink2)}
+.glsent dl{margin:6px 0 2px;font-size:13px;line-height:1.5}.glsent dt{font-weight:600;color:var(--ink)}.glsent dd{margin:0 0 6px;color:var(--ink2)}
+.glssee{font-size:12.5px;color:var(--muted)}

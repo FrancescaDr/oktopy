@@ -1,23 +1,20 @@
+// The Overview tab is gone (0.10): Home has the summary, the question box and "How solid is the published literature";
+// this page stays, without a tab, for the pooled figures and the reference knowledge (linked from Home and Methods),
+// so old #overview/<section> links keep working; #overview/sec-lit goes to its new place on Home.
+const OV_MOVED = {"sec-lit": "#home/sec-lit", ask: "#ask"};
 pages.overview = () => {
   const s = D.stats, kf = F.key_findings || [];
-  return `<div class="crumb">${esc(F.crumb || "")}</div>
-  <h1>${esc(F.headline || F.title || "Claim atlas")}</h1>
-  <p class="lead">${F.lead ? esc(F.lead) + " " : ""}${s.datasets} datasets harmonised with donors as the unit, and the ${s.claims} main claims of ${s.papers} studies re-tested in their own data and in the other datasets.</p>
-  ${askBox(false)}
-  <div class="tiles">
-    <div class="tile"><b>${s.datasets}</b><span>datasets</span></div>
-    <div class="tile"><b>${s.donors.toLocaleString()}</b><span>donors</span></div>
-    ${s.nuclei ? `<div class="tile"><b>${esc(s.nuclei)}</b><span>nuclei</span></div>` : ""}
-    <div class="tile"><b>${s.regions}</b><span>${esc(F.regions_label || "regions")}</span></div>
-    <div class="tile"><b>${s.claims}</b><span>published claims from ${s.papers} studies</span></div>
-    <div class="tile"><b>${s.tested}</b><span>claims re-tested in the data</span></div>
-    <div class="tile"><b>${s.held}</b><span>supported, ${s.strong} with moderate or high certainty</span></div>
-    ${s.findings ? `<div class="tile"><b>${s.findings}</b><span>findings of this study, rated the same way</span></div>` : ""}
-  </div>
+  const h = location.hash.slice(1).split("?")[0].split("/"), anc = h[0] === "overview" ? decodeURIComponent(h[1] || "") : "";
+  if (OV_MOVED[anc]) { setTimeout(() => location.replace(OV_MOVED[anc]), 0); return pages.home(); }
+  return `<div class="crumb"><a href="#home">${esc(F.crumb || F.title || "Home")}</a> › Figures and reference</div>
+  <h1>Figures across datasets and reference knowledge</h1>
+  <p class="lead">${s.datasets} datasets harmonised with donors as the unit, and the ${s.claims} main claims of ${s.papers} studies re-tested in their own data and in the other datasets. This page gathers the pooled figures and what other kinds of evidence have established; <a href="#home/sec-lit">how solid the literature is by theme</a> is on the home page.</p>
   ${secSpecies()}
   ${kf.length ? `<h3>Key findings</h3><div class="findings">${kf.map(f => `<div class="finding" data-href="${esc(f.href || "#claims")}"><span class="k">${esc(f.label || "")}</span><span class="t">${esc(f.title || "")}</span><div class="sub">${esc(f.text || "")}</div></div>`).join("")}</div>` : ""}
-  ${secFindings()}${secBackground()}${secComposition()}${secProgrammes()}${secBrain()}${secStages()}${secSpec()}${secGenetics()}${secLiterature()}${secData()}`;
+  ${secFindings()}${secBackground()}${secComposition()}${secProgrammes()}${secBrain()}${secStages()}${secSpec()}${secGenetics()}${secData()}`;
 };
+// a long list as two columns, the first n items shown and the rest behind "show all"
+const ovList = (items, n = 8) => `<ul class="stlist ov2">${items.slice(0, n).join("")}</ul>${items.length > n ? `<details class="ovmore"><summary class="sub">Show all ${items.length}</summary><ul class="stlist ov2">${items.slice(n).join("")}</ul></details>` : ""}`;
 // --- species: human and mouse evidence side by side ([tests] match_species)
 function secSpecies() {
   if (!SPLIT) return "";
@@ -27,7 +24,7 @@ function secSpecies() {
   <div class="spgrid">${SPECIES.map(sp => { const cl = pub.filter(c => spOfC(c).length === 1 && spOfC(c)[0] === sp), ds = D.datasets.filter(d => spOfD(d) === sp), st = D.statements.filter(s => stmtSp(s) === sp);
     return `<div><h3>${spPill(sp)}${cl.length} claims · ${ds.length} datasets · ${ds.reduce((a, d) => a + (+d.n_donors || 0), 0).toLocaleString()} ${sp === "human" ? "donors" : "animals or donors"}</h3>
     ${stacked([{label: "claims", href: "#claims?species=" + sp, segs: rsegs(cl)}], {width: 560, labelW: 70})}
-    ${st.length ? `<div class="sub" style="margin:10px 0 2px">${st.length} consensus statements</div><ul class="stlist">${st.map(s => `<li data-href="#statement/${enc(s.statement_id)}"><span class="badge"><i style="background:${VERDICT_COL(s.verdict)}"></i>${esc(s.verdict)}</span> ${esc(s.short || s.statement)}</li>`).join("")}</ul>` : ""}
+    ${st.length ? `<div class="sub" style="margin:10px 0 2px">${st.length} consensus statements</div>${ovList(st.map(s => `<li data-href="#statement/${enc(s.statement_id)}"><span class="badge"><i style="background:${VERDICT_COL(s.verdict)}"></i>${esc(s.verdict)}</span> ${esc(s.short || s.statement)}</li>`), 6)}` : ""}
     <div class="note"><a href="#claims?species=${enc(sp)}">All ${spName(sp).toLowerCase()} claims →</a>${st.length ? ` · <a href="${SYNTH ? "#summary" : "#consensus?species=" + enc(sp)}">${spName(sp)} statements →</a>` : ""}</div></div>`; }).join("")}</div>
   ${(() => { const x = D.statements.filter(s => stmtSp(s) === "across"), n = pub.filter(c => spOfC(c).length > 1).length; return x.length || n ? `<div class="note">${n ? `${n} claims span species. ` : ""}${x.length ? `${x.length} statements compare species: <a href="${SYNTH ? "#summary/sum-across" : "#consensus?species=across"}">across species →</a>` : ""}</div>` : ""; })()}</section>`;
 }
@@ -136,16 +133,16 @@ const RSEG = [["Supported, high or moderate certainty", c => /^Supported/.test(c
   ["Likely supported", c => c.verdict === "Likely supported", "var(--likely)"], ["Partly supported", c => c.verdict === "Partly supported", "var(--warn)"], ["Inconclusive or no effect", c => ["Inconclusive", "No effect"].includes(c.verdict), "var(--none)"],
   ["Likely not", c => c.verdict === "Likely not", "var(--unlikely)"], ["Contradicted", c => c.verdict === "Contradicted", "var(--crit)"], ["Untested", c => !c.verdict || c.verdict === "Untested", "var(--untested)"]];
 const rsegs = list => RSEG.map(([l, f, col]) => ({n: list.filter(f).length, color: css(col.slice(4, -1)), label: l}));
-function secLiterature() {
+// "How solid is the published literature?" (on Home since 0.10): claims by theme (and species), each bar the ratings of
+// its claims; o.limit shows the best-supported themes first and the rest behind "show all"
+function secLiterature(o = {}) {
   const themes = [...new Set(D.claims.flatMap(c => split(c.themes)))];
   const themeRows = (pool, q) => themes.map(t => { const l = pool.filter(c => split(c.themes).includes(t)); return l.length ? {label: t, href: "#claims?theme=" + enc(t) + q, segs: rsegs(l), score: l.filter(RSEG[0][1]).length / l.length} : null; }).filter(Boolean).sort((a, b) => b.score - a.score);
-  const rows = themeRows(D.claims, "");
-  if (SPLIT) return `<section class="card" id="sec-lit"><div class="sechead"><div><h2>How solid is the published literature?</h2><p>The ${D.stats.claims} claims grouped by theme and species, rated by verdict and certainty of the cross-dataset evidence (GRADE-style: starting level from independent cohorts, lowered for risk of bias, inconsistency, indirectness, imprecision and dependence). Click a theme to see its claims.</p></div></div>
-  <div class="legend">${rsegs(D.claims).map(g => `<span><i style="background:${g.color}"></i>${g.label}</span>`).join("")}</div>
-  ${SPECIES.map(sp => `<h3>${spPill(sp)}</h3>${stacked(themeRows(D.claims.filter(c => spOfC(c).length === 1 && spOfC(c)[0] === sp), "&species=" + sp), {width: 860, labelW: 240})}`).join("")}</section>`;
-  return `<section class="card" id="sec-lit"><div class="sechead"><div><h2>How solid is the published literature?</h2><p>The ${D.stats.claims} claims grouped by theme, rated by verdict and certainty of the cross-dataset evidence (GRADE-style: starting level from independent cohorts, lowered for risk of bias, inconsistency, indirectness, imprecision and dependence). Click a theme to see its claims.</p></div></div>
-  <div class="legend">${rsegs(D.claims).map(g => `<span><i style="background:${g.color}"></i>${g.label}</span>`).join("")}</div>
-  ${stacked(rows, {width: 860, labelW: 240})}</section>`;
+  const n = o.limit || 1e9, bars = rows => stacked(rows.slice(0, n), {width: 860, labelW: 240}) + (rows.length > n ? `<details class="ovmore"><summary class="sub">Show all ${rows.length} themes</summary>${stacked(rows.slice(n), {width: 860, labelW: 240})}</details>` : "");
+  const head = sp => `<section class="card" id="sec-lit"><div class="sechead"><div><h2>How solid is the published literature?</h2><p>The ${D.stats.claims} claims grouped by theme${sp ? " and species" : ""}, rated by verdict and certainty${glsI("certainty")} of the cross-dataset evidence (GRADE-style: starting level from independent cohorts, lowered for risk of bias, inconsistency, indirectness, imprecision and dependence${glsI("grade_downgrades")}). Click a theme to see its claims.</p></div></div>
+  <div class="legend">${rsegs(D.claims).map(g => `<span><i style="background:${g.color}"></i>${g.label}</span>`).join("")}</div>`;
+  if (SPLIT) return head(true) + SPECIES.map(sp => `<h3>${spPill(sp)}</h3>${bars(themeRows(D.claims.filter(c => spOfC(c).length === 1 && spOfC(c)[0] === sp), "&species=" + sp))}`).join("") + `</section>`;
+  return head(false) + bars(themeRows(D.claims, "")) + `</section>`;
 }
 function secLiteratureOld() {
   const th = D.themes.slice().sort((a, b) => b.share_robust_or_supported - a.share_robust_or_supported);
