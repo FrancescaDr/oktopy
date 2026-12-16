@@ -13,6 +13,12 @@
   example from the field's own statements), puts the consistent statements first, then partly supported (light
   green), contested (amber), inconclusive, not holding and not yet tested. The store's synthesis data carry the rule
   (`synthesis.rules()`). No statement or claim is rated differently.
+- Atlas pages (papers, cell types, genes, ask): headers use the full content width. Papers: each paper is marked
+  "full text available" or "claims & quotes only" and links to its DOI, PubMed and data accessions (`pmid` is read
+  from the store's source table); in the reader the notes sit beside their paragraph and are about twice as wide with
+  less padding, so a paper reads shorter. Cell types opens with the "Cell by cell" figure. Genes: the genes the claims
+  name become a figure (top 40 by claims, stacked by rating, with a gene by cell-type dot matrix; filters by cell type
+  and species; case variants of a symbol merged, species kept apart by the filter), the full table below, collapsed.
 
 ## 0.9.0 (2026-12-15)
 

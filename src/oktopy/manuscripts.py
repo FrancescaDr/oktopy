@@ -359,7 +359,8 @@ def build_page(paper, db, raw_dir, index_rows, atlas_href):
     row = index_rows.get(paper, {})
     xml = raw_dir / f"{paper}.xml"
     doc = {"paper": paper, "meta": meta, "atlas": atlas_href, "claims": notes, "licence": row.get("licence", ""),
-           "pmcid": row.get("pmcid", ""), "generated": dt.date.today().isoformat(),
+           "pmcid": row.get("pmcid", ""), "pmid": str(row.get("pmid") or "").split(".")[0].strip(),
+           "generated": dt.date.today().isoformat(),
            "field": cfg.PROJECT.get("title", "")}
     if xml.exists() and licence_allows(row.get("licence")):
         j = parse_jats(xml)

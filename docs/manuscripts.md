@@ -45,3 +45,9 @@ With `raw/manuscripts/index.tsv` present, `oktopy atlas` builds the same reading
 pages link there. The public page carries only the papers not listed in `[release] private_papers`, and full text only
 where the licence allows adapted copies, as for the standalone pages.
 
+`#papers` marks each paper "full text available" (openly licensed, shown in full with its claims highlighted) or
+"claims & quotes only" (its claims with short quotes), and links it to the DOI, PubMed (the store's `pmid`) and the
+accessions of the datasets it produced (GEO, ArrayExpress, EGA, ENA, dbGaP and Synapse ids become links). In a paper
+the notes sit beside the paragraph they belong to; for a paper shown as claims and quotes, each quote is followed on
+the same line by its wider note.
+
