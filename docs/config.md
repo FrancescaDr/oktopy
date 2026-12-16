@@ -86,6 +86,9 @@ file system all nodes can read; keep the project folder (config, claims, code) i
 `ask_placeholder`, `stop_words`, `region_groups` / `region_group_of` (columns of the data landscape), `key_findings`
 (`[{label, title, text, href}]` cards), `graph_start` (node ids), `template` (a page of the project's own), `extras`
 (`"module:function"` adding tables), `out` (default `reports/atlas.html`).
+`repo_url`, `data_url` (links on the home page; `repo_url` defaults to `[release] public_repository`). The
+glossary page (`#glossary`, `oktopy.glossary`) can be reworded or extended per project with `claims/glossary.tsv`
+(columns `term`, `label`, `group`, `short`, `definition`, `computed`, `example`; empty cells keep the engine's text).
 
 ### `[server]`
 `instructions` (a file next to `project.toml`) and `examples` (ids quoted in the tool descriptions: a claim, gene,

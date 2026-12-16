@@ -19,6 +19,7 @@ config/project.toml [atlas], all optional:
   region_groups, region_group_of columns of the data landscape (default: one per region)
   key_findings                   [{label, title, text, href}] cards on the overview
   graph_start                    knowledge-graph node ids to start from
+  repo_url, data_url             links on the home page (repo_url default: [release] public_repository)
   template                       a project's own page (path from the repository); default the engine's
   dataset_kind, data_note        wording of the datasets page and the data section (default: single-nucleus,
                                  brain-bank ancestry note)
@@ -71,7 +72,7 @@ def template_text(template=None):
 TEMPLATE = None  # default: template_text() joins the parts
 FIELD_KEYS = ("title", "headline", "lead", "crumb", "disease", "case_label", "scope", "examples", "ask_placeholder",
               "stop_words", "region_groups", "region_group_of", "key_findings", "graph_start", "regions_label",
-              "dataset_kind", "data_note", "organ", "brand", "noun")
+              "dataset_kind", "data_note", "organ", "brand", "noun", "repo_url", "data_url")
 
 
 def recs(df, digits=4):
@@ -204,6 +205,8 @@ def field():
     f = {k: ATLAS[k] for k in FIELD_KEYS if k in ATLAS}
     f.setdefault("title", p.get("title", "Claim atlas"))
     f.setdefault("lead", p.get("description", ""))
+    if cfg.PUBLIC_REPOSITORY:  # links on the home page ([atlas] repo_url, else [release] public_repository)
+        f.setdefault("repo_url", cfg.PUBLIC_REPOSITORY)
     return f
 
 

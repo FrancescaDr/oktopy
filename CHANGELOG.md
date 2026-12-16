@@ -19,6 +19,18 @@
   less padding, so a paper reads shorter. Cell types opens with the "Cell by cell" figure. Genes: the genes the claims
   name become a figure (top 40 by claims, stacked by rating, with a gene by cell-type dot matrix; filters by cell type
   and species; case variants of a symbol merged, species kept apart by the filter), the full table below, collapsed.
+- Atlas home is a first overview: what was done with the counts (papers → claims → datasets → tests → ratings),
+  Figure 1, the 3-5 most consistent consensus statements as one-liners, an "Explore" grid (one line and a number or
+  small picture per part; Across datasets, Timeline, Mouse models vs human and Drug candidates only when the build
+  has their data), the question box, "How solid is the published literature" (top themes, the rest behind "show all")
+  and project links (`[atlas] repo_url`, `data_url`). "What the claims add up to" and "Cell by cell" leave home.
+- The Overview tab is gone; its page stays without a tab for the pooled figures and reference knowledge (old
+  `#overview/...` links work; `#overview/sec-lit` goes to home), with long statement lists in two columns.
+- Glossary (`oktopy.glossary`, page `#glossary/<term>`): verdicts, certainty and the GRADE domains, outcomes, support
+  score, informative test, internal vs cross-dataset, pseudobulk, donor level, region and model scope, context-only
+  tests, consensus statements, untested categories, data-derived findings; each with how it is computed and an
+  example, thresholds read from `oktopy.rating`. Small (i) links next to these labels on claim pages, Methods and
+  home. A project rewords or adds entries with `claims/glossary.tsv`.
 
 ## 0.9.0 (2026-12-15)
 
