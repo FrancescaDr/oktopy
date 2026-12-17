@@ -51,6 +51,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from oktopy import audit
 from oktopy import config as cfg
 from oktopy import kg
 
@@ -526,6 +527,19 @@ def _call(spec, *args):
     return getattr(importlib.import_module(mod), fn)(*args)
 
 
+def refuse_private(d):
+    """Stop a public page whose data names a private dataset, a private paper or a private gene module (oktopy audit),
+    before anything is written. The dataset check in main() sees only the store's dataset table; a store whose other
+    tables still carry a private name (a release that failed its own audit, or a section read from results/) is
+    caught here."""
+    hits = audit.find(d, audit.patterns())
+    if hits:
+        where = sorted({(name, path) for name, path, _ in hits})
+        sys.exit(f"public atlas not written: {len(hits)} private mentions in {len(where)} places, e.g. "
+                 + "; ".join(f"{name} at {path}" for name, path in where[:5])
+                 + ". Build it from a release marked public (`oktopy release`; see its release.json).")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--public", action="store_true", help="public atlas (questions go to the public issue form)")
@@ -552,6 +566,8 @@ def main(argv=None):
     out = Path(a.out) if a.out else ROOT / (default.replace(".html", "_public.html") if a.public else default)
     if not d.get("manuscripts") and (out.parent / "papers" / "index.html").exists():  # pages beside the page
         d["papers_href"] = "papers/index.html"
+    if a.public:
+        refuse_private(d)
     write(render(d, tpl), out, artifact=not a.public)
     print(f"{out} ({out.stat().st_size / 1e6:.1f} MB): {len(d['claims'])} claims, {len(d['datasets'])} datasets, "
           f"{len(d['evidence'])} tests, {len(d['kg']['nodes'])} graph nodes")

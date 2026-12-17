@@ -34,6 +34,15 @@
 
 - The gene -> Ensembl lookup batches its genes in sorted order, so its cache key no longer depends on the order the
   targets came in — an order that follows the evidence, and so changed whenever the scoring did.
+## 0.10.1 (2026-12-17)
+
+- Private data in public releases and pages, found while releasing a field with a private dataset on 0.10.0.
+  `oktopy release` re-rated the public store but kept the owner's `claim_rating_scope` table, whose score pivot and
+  reasons name the private dataset and paper, so the release audit failed and the release was marked not public; the
+  public rating's scope rows now replace it (the table is dropped when the public rating has none). In the public
+  atlas, the "Models vs human" statement rows listed and counted the member claims of private papers; they are now
+  recomputed from the claim rows the public page keeps. `oktopy atlas --public` runs the private-name audit on the
+  page data and stops before writing if any private dataset, paper or gene module is named. No rating changes.
 
 ## 0.10.0 (2026-12-16)
 

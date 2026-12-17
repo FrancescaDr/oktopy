@@ -167,3 +167,23 @@ def test_public_drops_model_of_removed_dataset(project, monkeypatch):
     assert [m["model"] for m in d["models"]] == ["mouse: silica"]
     assert all(r["model"] == "mouse: silica" for r in d["fidelity"] + d["best"])
     assert len(translation.atlas_data(db, public=False)["translation"]["models"]) == 2
+
+
+def test_public_statement_rows_count_only_public_claims(project, monkeypatch):
+    """A statement row names and counts its member claims. In a public store without one member (a private paper's
+    claim) the row is rebuilt from the claims left: the removed claim is neither listed nor counted."""
+    db, inv, res, tmp = project
+    out = tmp / "out"
+    translation.run(db, out, datasets_tsv=inv, results=res, config=CONFIG)
+    fm = pd.read_csv(out / "feature_model.tsv", sep="\t", dtype=str).fillna("")
+    i = (fm.feature_id == "CS-1") & (fm.model == "mouse: bleomycin")
+    fm.loc[i, "datasets"] = "h-C01;priv-C01"  # as a full run with a private member would have written it
+    fm.loc[i, "n_datasets"] = "2"
+    fm.to_csv(out / "feature_model.tsv", sep="\t", index=False)
+    monkeypatch.setenv("OKTOPY_TRANSLATION_DIR", str(out))
+    d = translation.atlas_data(db, public=True)["translation"]
+    c = d["cells"]["CS-1|mouse: bleomycin"]
+    assert c[0] == "reproduced" and c[1] == 1 and c[7] == "h-C01"
+    assert "priv-C01" not in repr(d)
+    assert translation.atlas_data(db, public=False)["translation"]["cells"]["CS-1|mouse: bleomycin"][7] == \
+        "h-C01;priv-C01"  # the owner page reads the run as it is
