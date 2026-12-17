@@ -34,6 +34,7 @@
 
 - The gene -> Ensembl lookup batches its genes in sorted order, so its cache key no longer depends on the order the
   targets came in — an order that follows the evidence, and so changed whenever the scoring did.
+
 ## 0.10.1 (2026-12-17)
 
 - Private data in public releases and pages, found while releasing a field with a private dataset on 0.10.0.
