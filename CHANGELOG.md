@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.11.0 (unreleased)
+## 0.11.0 (2026-12-17)
 
 - **The drug-candidate score stops saturating** (`oktopy repurpose`). An item of a disease-vs-control expression
   claim naming one or two genes, or of a survey DE gene, rated Supported with High certainty, had weight exactly 1,
