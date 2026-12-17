@@ -4,6 +4,7 @@ import json
 import sqlite3
 
 import pandas as pd
+import pytest
 
 from oktopy import repurpose as rp
 
@@ -176,8 +177,8 @@ def test_atlas_data_public_switch(tmp_path, monkeypatch):
     assert rp.atlas_data(db, public=False) == {}
 
 
-def test_equal_scores_rank_by_total_fitting_evidence():
-    """S saturates for a drug on several strong targets, so scores tie; the drug with more fitting evidence wins."""
+def test_more_targets_score_strictly_higher():
+    """A drug on three supported targets beats one on a single target of the same strength, and neither reaches 1."""
     targets = pd.DataFrame([{"gene": "A", "direction": "up", "evidence": 0.9},
                             {"gene": "B", "direction": "up", "evidence": 0.9},
                             {"gene": "C", "direction": "up", "evidence": 0.9}])
@@ -189,6 +190,26 @@ def test_equal_scores_rank_by_total_fitting_evidence():
                  "mechanism": set(), "indications": set()} for d in ("D1", "D2")}
     cand, _ = rp.score_drugs(edges, drugs, targets)
     assert list(cand.drug_id) == ["D1", "D2"]
-    assert cand.iloc[0].score == cand.iloc[1].score or cand.iloc[0].score > cand.iloc[1].score
+    assert cand.iloc[0].score > cand.iloc[1].score  # three targets beat one; the score no longer saturates
     assert cand.iloc[0].support_sum > cand.iloc[1].support_sum
+    assert cand.target_support.max() < 1.0
     assert list(cand["rank"]) == [1, 2]
+
+
+def test_evidence_does_not_saturate_and_rises_with_independent_sources():
+    """One Supported / High item of a single gene used to reach E = 1 and pin every later item out of the score."""
+    def item(ref, source, w=1.0):
+        return dict(gene="G", direction="up", weight=w, kind="finding", ref=ref, source=source, basis="survey_gene",
+                    verdict="Supported", certainty="High", k=None, text=ref)
+    one = rp.summarise_targets([item("f1", "survey:de_gene")]).iloc[0]
+    same = rp.summarise_targets([item("f1", "survey:de_gene"), item("f2", "survey:de_gene")]).iloc[0]
+    two = rp.summarise_targets([item("f1", "survey:de_gene"), item("c1", "paper:p1")]).iloc[0]
+    assert one.evidence < 1.0 and two.evidence < 1.0                 # bounded: nothing reaches the ceiling
+    assert one.evidence < same.evidence < two.evidence               # more items help, a second source helps more
+    assert one.n_sources == same.n_sources == 1 and two.n_sources == 2
+
+
+def test_a_promiscuous_target_is_tempered():
+    """A target with dozens of interchangeable ligands is worth less to any one of them."""
+    assert rp.selectivity(0) == rp.selectivity(rp.DRUGS_REF) == 1.0
+    assert rp.selectivity(4 * rp.DRUGS_REF) == pytest.approx(0.5)

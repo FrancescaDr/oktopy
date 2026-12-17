@@ -1,4 +1,4 @@
-"""Drug candidates for the field's disease from the findings that hold up (oktopy 0.10.0, `oktopy repurpose`).
+"""Drug candidates for the field's disease from the findings that hold up (oktopy 0.11.0, `oktopy repurpose`).
 
 Computational hypotheses for research, not treatment advice. The scores are deterministic; no language model is used.
 
@@ -17,7 +17,15 @@ named gene set 0.6, marker of a state that rises or falls 0.5, marker of a state
 0.35, marker of a cell share change 0.3, consensus statement member 0.5, survey DE gene 1, survey module gene 0.5,
 genetics 0.6) x specificity 1/sqrt(max(1, n_genes/3)) (a claim naming many genes says less about each). A target's
 direction is the side with more weight (up in disease: an inhibitor or antagonist fits; down: an agonist or activator
-fits). Its evidence E = noisy-or of the weights on that side x (weight on that side / all weight).
+fits).
+
+Its evidence E rewards corroboration and never reaches 1 (0.11). Every item enters capped at ITEM_CAP x weight -- no
+single observation is conclusive -- and the items on the target's side combine in two steps: within a source (the
+paper of a claim, the consensus statement, the survey, a genetics source) by a noisy-or in which the i-th item counts
+REPEAT_D ** i, because those are the same study read again; then across sources by a plain noisy-or, x the share of
+weight on that side. One Supported / High item gives 0.70, two of one source 0.81, two sources 0.91, three 0.97.
+Before 0.11 a single item of weight 1 (a one-gene expression claim or survey DE gene) pinned E at 1, where no further
+evidence could move it and dozens of targets tied.
 
 Lookups (raw responses cached under <out>/cache/, one JSON file per request, reused on every later run: a run is
 deterministic given its cache; --refresh fetches again; --offline never touches the network):
@@ -29,10 +37,13 @@ deterministic given its cache; --refresh fetches again; --offline never touches 
   - Europe PMC REST: papers on the drug and the disease, and on the drug, the target and the disease's models.
 
 Score of a candidate drug = S x M x N:
-  S  target support: noisy-or over its (at most three best) targets of E x d, with d = 1 when the action type fits the
-     target's direction, 0.5 when the action type is unclear (binding agent, modulator, unknown) or the target's
-     direction is unknown; a target where the action would push the wrong way (an inhibitor of a gene that falls in
-     disease) is a "would worsen" flag and adds nothing; a drug with only such targets is listed apart;
+  S  target support: each fitting target contributes q = E x d x s, with d = 1 when the action type fits the target's
+     direction, 0.5 when the action type is unclear (binding agent, modulator, unknown) or the target's direction is
+     unknown, and s = 1/sqrt(max(1, n_drugs/DRUGS_REF)) the target's selectivity (a target with dozens of
+     interchangeable ligands says less about any one of them). The targets are sorted by q and combined as a noisy-or
+     in which the i-th counts TARGET_D ** i, so every further target raises S by less than the one before and S stays
+     below 1; a target where the action would push the wrong way (an inhibitor of a gene that falls in disease) is a
+     "would worsen" flag and adds nothing; a drug with only such targets is listed apart;
   M  clinical maturity from the drug's highest stage anywhere: approved / phase 4 1.0, phase 3 0.8, phase 2/3 0.7,
      phase 2 0.6, phase 1/2 0.5, phase 1 0.4, early phase 1 0.3, withdrawn 0.3, tool compound 0.2;
   N  novelty for this disease: approved for it 0.5, trialled in it 0.6, papers on drug and disease (>= 5) but no
@@ -77,7 +88,7 @@ from oktopy import config as cfg
 
 CAVEAT = ("Computational hypotheses for research, not treatment advice. Candidates are ranked from re-tested published "
           "findings and public drug databases; none has been tested here.")
-USER_AGENT = "oktopy-repurpose/0.10 (claim-replication engine; https://github.com/sergiomarco25/oktopy)"
+USER_AGENT = "oktopy-repurpose/0.11 (claim-replication engine; https://github.com/sergiomarco25/oktopy)"
 OT_URL = "https://api.platform.opentargets.org/api/v4/graphql"
 CHEMBL_URL = "https://www.ebi.ac.uk/chembl/api/data/mechanism.json"
 CTGOV_URL = "https://clinicaltrials.gov/api/v2/studies"
@@ -105,6 +116,12 @@ CATEGORIES = {"disease_approved": "Approved for this disease", "disease_trials":
 CAT_ORDER = list(CATEGORIES)
 NOVELTY = {"disease_approved": 0.5, "disease_trials": 0.6, "papers": 0.8, "new": 1.0}
 DISEASE_CONTRAST = re.compile(r"_vs_control$|_vs_healthy$|_vs_ctrl$", re.I)
+# Scale constants of the score (0.11). Each is a cap or a discount, so every combination stays strictly below 1 and
+# rises with every further independent observation; none of them depends on where an item came from.
+ITEM_CAP = 0.7    # no single observation is conclusive: an item of weight w contributes at most ITEM_CAP * w
+REPEAT_D = 0.5    # within one source, the i-th further item counts REPEAT_D ** i (the same study, re-read)
+TARGET_D = 0.7    # for a drug, the i-th further target counts TARGET_D ** i (hitting more of them helps, less each time)
+DRUGS_REF = 20    # a target with more than this many drugs is tempered: its ligands are interchangeable
 
 
 def settings(overrides=None):
@@ -189,7 +206,8 @@ def claim_items(con, species=("human",)):
         k = int(r.k_cohorts) if pd.notna(r.k_cohorts) else None
         for g in genes:
             items.append(dict(gene=g, direction=d, weight=round(w, 4), kind="claim", ref=r.claim_id, basis=basis,
-                              verdict=r.verdict, certainty=r.certainty, k=k, text=r.statement))
+                              source=f"paper:{r.paper or r.claim_id}", verdict=r.verdict, certainty=r.certainty,
+                              k=k, text=r.statement))
     return items
 
 
@@ -224,8 +242,8 @@ def statement_items(con, species=("human",)):
             w = w0 * _spec(len(genes))
             for g in genes:
                 items.append(dict(gene=g, direction=d, weight=round(w, 4), kind="statement", ref=s.statement_id,
-                                  basis="statement", verdict=s.verdict, certainty=s.get("certainty"), k=None,
-                                  text=s.get("short") or s.statement))
+                                  basis="statement", source=f"statement:{s.statement_id}", verdict=s.verdict,
+                                  certainty=s.get("certainty"), k=None, text=s.get("short") or s.statement))
     return items
 
 
@@ -251,7 +269,8 @@ def survey_items(path, species=("human",)):
         txt = f"{r.get('feature')} {d} in {r.get('cell_class')}" + (f" ({r.get('region')})" if pd.notna(r.get("region")) and r.get("region") else "")
         for g in genes:
             items.append(dict(gene=g, direction=d, weight=round(w, 4), kind="finding", ref=r.finding_id, basis=basis,
-                              verdict=r.verdict, certainty=r.get("certainty"), k=k, text=txt))
+                              source=f"survey:{kind}", verdict=r.verdict, certainty=r.get("certainty"), k=k,
+                              text=txt))
     return items
 
 
@@ -269,7 +288,8 @@ def genetics_items(con, path=None):
                 continue
             w = BASIS_W["genetics"] * float(r.get("weight", 1) if pd.notna(r.get("weight", 1)) else 1)
             items.append(dict(gene=g[0], direction=_dir(r.get("direction")) or "unknown", weight=round(min(w, 1), 4),
-                              kind="genetics", ref=str(r.get("source", "genetics")), basis="genetics", verdict="",
+                              kind="genetics", ref=str(r.get("source", "genetics")), basis="genetics",
+                              source=f"genetics:{r.get('source', 'genetics')}", verdict="",
                               certainty="", k=None, text=str(r.get("source", "genetic association"))))
     return items
 
@@ -281,6 +301,32 @@ def noisy_or(ws):
     return 1 - p
 
 
+def discounted_or(ws, d):
+    """Noisy-or over ws with the i-th largest discounted by d ** i. Every further term still raises the result, by
+    less each time, and the result stays strictly below 1 whenever every term is."""
+    p = 1.0
+    for i, w in enumerate(sorted((max(0.0, min(1.0, float(w))) for w in ws), reverse=True)):
+        p *= 1 - w * d ** i
+    return 1 - p
+
+
+def target_evidence(side):
+    """E of one target from its items on the chosen side. Items of one source (a paper, a consensus statement, the
+    survey, a genetics source) are the same study read again, so they combine with the REPEAT_D discount; sources
+    combine as a plain noisy-or. Each item is capped at ITEM_CAP * weight, so no number of items ever reaches 1."""
+    src = side["source"] if "source" in side else side["ref"]
+    per_source = [discounted_or([ITEM_CAP * w for w in side.weight[src == k]], REPEAT_D)
+                  for k in sorted(set(src.astype(str)))]
+    return noisy_or(per_source)
+
+
+def selectivity(n_drugs):
+    """How much a target's evidence is worth to one of its drugs: a target with dozens of interchangeable ligands
+    says less about any one of them. 1 up to DRUGS_REF drugs, then 1/sqrt(n / DRUGS_REF)."""
+    n = float(n_drugs or 0)
+    return 1.0 / math.sqrt(max(1.0, n / DRUGS_REF))
+
+
 VORD = ["supported", "likely supported", "partly supported"]
 CORD = ["high", "moderate", "low", "very low", ""]
 
@@ -288,9 +334,12 @@ CORD = ["high", "moderate", "low", "very low", ""]
 def summarise_targets(items):
     """One row per gene: direction, evidence E, best verdict and certainty, counts, max k datasets."""
     if not items:
-        return pd.DataFrame(columns=["gene", "direction", "evidence", "consistency", "best_verdict", "best_certainty",
-                                     "k_datasets", "n_claims", "n_statements", "n_findings", "n_genetics", "sources"])
+        return pd.DataFrame(columns=["gene", "direction", "evidence", "consistency", "n_sources", "best_verdict",
+                                     "best_certainty", "k_datasets", "n_claims", "n_statements", "n_findings",
+                                     "n_genetics", "sources"])
     ev = pd.DataFrame(items)
+    if "source" not in ev:
+        ev["source"] = ev["ref"]
     rows = []
     for g, e in ev.groupby("gene", sort=True):
         up, dn = e.weight[e.direction == "up"].sum(), e.weight[e.direction == "down"].sum()
@@ -300,10 +349,11 @@ def summarise_targets(items):
             d = "up" if up >= dn else "down"
             cons = max(up, dn) / (up + dn)
             side = e[e.direction.isin([d, "unknown"])]
-        E = noisy_or(side.weight) * cons
+        E = target_evidence(side) * cons
         vs = [_norm(v) for v in e.verdict if _norm(v) in VORD]
         cs = [_norm(c) if _norm(c) in CORD else "" for c in e.certainty.fillna("")]
         rows.append(dict(gene=g, direction=d, evidence=round(E, 4), consistency=round(cons, 3),
+                         n_sources=int(side.source.astype(str).nunique()),
                          best_verdict=(min(vs, key=VORD.index).capitalize() if vs else ""),
                          best_certainty=(min(cs, key=CORD.index).capitalize() if any(cs) else ""),
                          k_datasets=int(e.k.dropna().max()) if e.k.notna().any() else None,
@@ -385,7 +435,10 @@ DRUG_FIELDS = ("id name drugType maximumClinicalStage parentMolecule { id name }
 
 
 def map_genes(lk, genes, batch=50):
+    """Gene symbol -> Ensembl id. The batches are sorted, so the cache keys do not depend on the order the targets
+    came in (that order follows the evidence, which changes whenever the scoring does)."""
     out = {}
+    genes = sorted(set(genes))
     for i in range(0, len(genes), batch):
         terms = json.dumps(genes[i:i + batch])
         d = lk.ot(f'{{ mapIds(queryTerms: {terms}, entityNames: ["target"]) {{ mappings {{ term hits {{ id name }} }} }} }}')
@@ -539,6 +592,8 @@ def edge_fit(target_dir, actions):
 def score_drugs(edges, drugs, targets, extra=None):
     """Candidates table (ranked) and would-worsen table. `extra` drug_id -> dict(novelty_key, ...)."""
     T = targets.set_index("gene")
+    sel = (dict(zip(targets.gene, targets.selectivity)) if "selectivity" in targets else
+           dict(zip(targets.gene, targets.n_drugs.map(selectivity))) if "n_drugs" in targets else {})
     extra = extra or {}
     rows = []
     for did, e in edges.groupby("drug_id", sort=True):
@@ -549,11 +604,12 @@ def score_drugs(edges, drugs, targets, extra=None):
                 continue
             t = T.loc[r.gene]
             f = edge_fit(t.direction, r.action)
-            rec = (r.gene, t.direction, r.action or "unknown", float(t.evidence), f)
+            q = float(t.evidence) * float(sel.get(r.gene, 1.0))
+            rec = (r.gene, t.direction, r.action or "unknown", float(t.evidence), f, q * f, q)
             (worse if f == 0 else fit).append(rec)
-        fit.sort(key=lambda x: (-x[3] * x[4], x[0]))
-        worse.sort(key=lambda x: (-x[3], x[0]))
-        S = noisy_or([x[3] * x[4] for x in fit[:3]])
+        fit.sort(key=lambda x: (-x[5], x[0]))
+        worse.sort(key=lambda x: (-x[6], x[0]))
+        S = discounted_or([x[5] for x in fit], TARGET_D)
         M = STAGE_M[info["stage"]]
         x = extra.get(did, {})
         if info["disease_rows"] & {"APPROVAL", "PHASE_4"} or x.get("approved_disease"):
@@ -568,12 +624,13 @@ def score_drugs(edges, drugs, targets, extra=None):
         rows.append(dict(drug_id=did, drug=info["drug"].title() if info["drug"] and info["drug"].isupper() else info["drug"],
                          drug_type=info["drug_type"], category=cat, category_label=CATEGORIES[cat],
                          max_stage=STAGE_LABEL[info["stage"]],
-                         targets=";".join(f"{g}({d}:{a.lower()})" for g, d, a, _, _ in fit),
-                         worsens=";".join(f"{g}({d}:{a.lower()})" for g, d, a, _, _ in worse),
-                         target_support=round(S, 4), support_sum=round(sum(x[3] * x[4] for x in fit), 4),
+                         targets=";".join(f"{g}({d}:{a.lower()})" for g, d, a, _, _, _, _ in fit),
+                         worsens=";".join(f"{g}({d}:{a.lower()})" for g, d, a, _, _, _, _ in worse),
+                         target_support=round(S, 4), n_targets=len(fit),
+                         support_sum=round(sum(x[5] for x in fit), 4),
                          direction_match=(max([x[4] for x in fit]) if fit else 0.0),
                          maturity=M, novelty=N, score=round(S * M * N, 4),
-                         worsen_score=round(noisy_or([x[3] for x in worse[:3]]) * M, 4),
+                         worsen_score=round(discounted_or([x[6] for x in worse], TARGET_D) * M, 4),
                          mechanism=";".join(sorted(info["mechanism"]))[:300],
                          indications=";".join(sorted(info["indications"]))[:400],
                          n_trials_disease=x.get("n_trials"), trial_phases=x.get("trial_phases", ""),
@@ -584,8 +641,8 @@ def score_drugs(edges, drugs, targets, extra=None):
     if c.empty:
         return c, c
     worsen = c[(c.target_support == 0) & (c.worsens != "")].sort_values(["worsen_score", "drug"], ascending=[False, True])
-    # ties (scores saturate for drugs on several strong targets) go to the drug with more fitting evidence in total
-    cand = c[c.target_support > 0].sort_values(["score", "support_sum", "target_support", "drug"],
+    # remaining ties go to the drug with more fitting evidence in total, then to the one on more targets
+    cand = c[c.target_support > 0].sort_values(["score", "support_sum", "n_targets", "drug"],
                                                ascending=[False, False, False, True])
     cand = cand.reset_index(drop=True)
     cand.insert(0, "rank", range(1, len(cand) + 1))
@@ -632,6 +689,7 @@ def run(db, out, s, lk=None, survey=None, log=print):
         if did in drugs:
             drugs[did]["disease_rows"].add(row.get("maxClinicalStage") or "")
     targets["n_drugs"] = targets.gene.map(edges.groupby("gene").drug_id.nunique() if not edges.empty else {}).fillna(0).astype(int)
+    targets["selectivity"] = targets.n_drugs.map(selectivity).round(4)
     cand, _ = score_drugs(edges, drugs, targets)
     # ChEMBL: action types where Open Targets gives none for a candidate's target
     top_ids = list(cand.drug_id[:int(s["lookup_top"])]) if not cand.empty else []
@@ -672,7 +730,7 @@ def run(db, out, s, lk=None, survey=None, log=print):
         ev_rows.append(dict(subject=it["gene"], kind=it["kind"], ref=it["ref"], text=it["text"], url="",
                             year=None, cited_by=None, gene=it["gene"], direction=it["direction"],
                             verdict=it["verdict"], certainty=it["certainty"], weight=it["weight"], k=it["k"],
-                            basis=it["basis"]))
+                            basis=it["basis"], source=it.get("source", it["ref"])))
     kn = pd.DataFrame(known, columns=["drug_id", "drug", "stage", "targets"]).drop_duplicates("drug_id")
     reached = set(cand.drug_id) if not cand.empty else set()
     kn["reached"] = kn.drug_id.isin(reached)
