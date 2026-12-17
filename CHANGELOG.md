@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.11.0 (unreleased)
+
+- **The drug-candidate score stops saturating** (`oktopy repurpose`). An item of a disease-vs-control expression
+  claim naming one or two genes, or of a survey DE gene, rated Supported with High certainty, had weight exactly 1,
+  and `1 - (1 - 1) = 1` pinned its target at `evidence = 1`: no further evidence, for or against, could move it. The
+  drug score inherited the ceiling, since `S` was a noisy-or over the best three targets, so a drug on one such
+  target tied with a drug on three, and `score = S x M x N` collapsed onto the handful of values `M x N` takes. In
+  the diabetes type 2 run 38 of 219 targets sat at `evidence = 1`, 21 drugs tied at `score = 1.00`, and `SCN3A`
+  alone — one survey finding, 49 interchangeable ligands — carried 41 of the top 60 candidates, which were sodium-
+  channel blockers and opioid agonists; in the lung run 541 of 2588 targets sat at 1 and 19 of the top 20 candidates
+  tied at 1, 16 of them riding `ADRB2`. Three changes, none of which depends on where an item came from:
+  - every evidence item now enters capped at `0.7 x weight` (no single observation is conclusive), and the items of
+    one **source** — the paper of a claim, the consensus statement, the survey, a genetics source — combine with the
+    i-th counting `0.5 ** i` before the sources combine as a noisy-or. `evidence` therefore stays below 1 and rises
+    with every independent observation: 0.70 for one Supported / High item, 0.81 for two of one source, 0.91 for two
+    sources, 0.97 for three. `targets.tsv` gains `n_sources`;
+  - a target's evidence is tempered for a drug by its **selectivity** `1/sqrt(max(1, n_drugs/20))`: a target with
+    dozens of interchangeable ligands says less about any one of them (1 up to 20 drugs, 0.63 at 50). `targets.tsv`
+    gains `selectivity`;
+  - `S` combines **all** the drug's fitting targets, the i-th counting `0.7 ** i`, so a drug on several supported
+    targets strictly beats one on a single target of the same strength. `candidates.tsv` gains `n_targets`, and the
+    tie-break after `support_sum` is now the number of fitting targets.
+
+  On the same inputs and caches: diabetes type 1 keeps the gliptins at the top (saxagliptin first, 8 DPP4 drugs in
+  the top 20) with 9 distinct scores in the top 20 instead of 6; diabetes type 2 drops from 4 drugs tied at 1.00 to
+  2 tied at 0.70 with 10 distinct scores in the top 20, `SCN3A` falls from 17 of the top 20 to 4, and HGF and CHRNA3
+  antagonists enter; lung drops from 19 tied at 1.00 to one drug at 0.875 with 14 distinct scores in the top 20,
+  `ADRB2` bronchodilators leave the top entirely and MMP inhibitors (marimastat, andecaliximab), the integrin αv
+  antagonist cilengitide, cathepsin K inhibition and PTGER2 agonists take their place.
+
+  The ranking changes in every field; projects should diff their verdicts and candidate lists before bumping the pin.
+
+- The gene -> Ensembl lookup batches its genes in sorted order, so its cache key no longer depends on the order the
+  targets came in — an order that follows the evidence, and so changed whenever the scoring did.
+
 ## 0.10.1 (2026-12-17)
 
 - Private data in public releases and pages, found while releasing a field with a private dataset on 0.10.0.

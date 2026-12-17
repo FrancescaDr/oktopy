@@ -48,7 +48,36 @@ public = false                                       # true: also in --public at
 
 Item weight = verdict (Supported 1, Likely supported 0.75, Partly supported 0.5) x certainty (High 1, Moderate 0.8,
 Low 0.6, Very low 0.4) x basis x specificity `1/sqrt(max(1, n_genes/3))`. A gene's direction is the side with more
-weight; its evidence `E` = noisy-or of the weights on that side x the share of weight on that side.
+weight.
+
+### Evidence `E`: corroboration, not a ceiling (0.11)
+
+Each item belongs to a **source**: the paper a claim comes from, the consensus statement, the survey (one source per
+survey kind), or a named genetics source. Items of one source are the same study read again; items of different
+sources are independent observations. `E` is built in two steps, from the items on the gene's own side:
+
+1. **within a source** — the items are sorted by weight and combined as a noisy-or in which the i-th counts
+   `0.5 ** i`, so a second cell type or a second member claim of the same statement adds something, but less;
+2. **across sources** — a plain noisy-or of the per-source results, then x the share of weight on that side
+   (`consistency`).
+
+Every item enters capped at `0.7 x weight`: **no single observation is conclusive**. The cap is what keeps `E` below
+1 however much evidence there is, so corroboration always still raises it. The numbers follow:
+
+| Evidence for a gene | `E` |
+|---|---|
+| one Supported / High item | 0.70 |
+| two items of the same source | 0.81 |
+| two items of different sources | 0.91 |
+| three sources | 0.97 |
+
+Before 0.11 the three bases worth 1.0 — a disease-vs-control expression claim, a survey DE gene, genetics at full
+weight — gave an item of weight exactly 1 when it named one or two genes, and `1 - (1 - 1) = 1` pinned the gene at
+`E = 1`: no further evidence, for or against, could move it, and dozens of genes tied at the top. The cap removes
+that; nothing about where an item comes from changed.
+
+`k_datasets` is reported but is not a factor: the number of datasets a claim or finding held in already set its
+certainty, which is a factor, and counting it twice would double it.
 
 ## Drugs and score
 
@@ -58,13 +87,22 @@ fills action types Open Targets lacks. For the `lookup_top` drugs, ClinicalTrial
 `disease_terms` and Europe PMC counts papers on the drug and the disease, and on the drug, its best target and
 `model_terms`.
 
-`score = S x M x N`; equal scores are ordered by `support_sum` (the evidence x fit of all fitting targets), then S
+`score = S x M x N`; the few remaining ties are ordered by `support_sum` (the evidence x fit x selectivity of all
+fitting targets), then by the number of fitting targets.
 
-- **S** target support: noisy-or over the drug's best three targets of `E x d`; `d` = 1 when the action fits the
-  direction (inhibitor / antagonist for a gene that rises, agonist / activator for one that falls), 0.5 when the action
-  is unclear (binding agent, modulator, none) or the direction unknown, 0 when it would push the wrong way. A drug
-  whose only targets push the wrong way is listed under **would worsen**, not ranked; a ranked drug that also has
-  such a target carries a ⚑ flag.
+- **S** target support. Each fitting target contributes `q = E x d x s`:
+  - `d` **direction fit** = 1 when the action fits the direction (inhibitor / antagonist for a gene that rises,
+    agonist / activator for one that falls), 0.5 when the action is unclear (binding agent, modulator, none) or the
+    direction unknown, 0 when it would push the wrong way;
+  - `s` **selectivity** `1/sqrt(max(1, n_drugs/20))`, from the number of drugs the target has in Open Targets: a
+    target with dozens of interchangeable ligands says less about any one of them, and no longer floods the list.
+    1 up to 20 drugs, 0.63 at 50, 0.45 at 100.
+
+  The targets are sorted by `q` and combined as a noisy-or in which the i-th counts `0.7 ** i`: **every further
+  target raises S, by less each time**, and S stays below 1 because every `q` does. Before 0.11 S was a noisy-or over
+  the best three targets alone, so one target at `E = 1` pinned S at 1 and a drug on one target tied with a drug on
+  three. A drug whose only targets push the wrong way is listed under **would worsen**, not ranked; a ranked drug
+  that also has such a target carries a ⚑ flag.
 - **M** clinical maturity (highest stage anywhere): approved / phase 4 1.0, phase 3 0.8, phase 2/3 0.7, phase 2 0.6,
   phase 1/2 0.5, phase 1 0.4, early phase 1 0.3, withdrawn 0.3, tool compound 0.2.
 - **N** novelty for this disease: approved for it 0.5, trialled in it 0.6, >= 5 papers on drug and disease without a
@@ -80,8 +118,8 @@ recover them, and if not why (no molecular target, targets not among those that 
 
 | File | Rows |
 |---|---|
-| `targets.tsv` | gene, direction, evidence, consistency, best verdict / certainty, k datasets, counts per source, Ensembl id, Open Targets association score, number of drugs |
-| `candidates.tsv` | ranked drugs: category, stage, fitting targets `GENE(dir:action)`, would-worsen targets, S, d, M, N, score, trials (count, phases, status, NCT ids), paper counts, mechanism, indications |
+| `targets.tsv` | gene, direction, evidence, consistency, number of independent sources, best verdict / certainty, k datasets, counts per source, Ensembl id, Open Targets association score, number of drugs, selectivity |
+| `candidates.tsv` | ranked drugs: category, stage, fitting targets `GENE(dir:action)`, would-worsen targets, S, number of fitting targets, d, M, N, score, trials (count, phases, status, NCT ids), paper counts, mechanism, indications |
 | `worsen.tsv` | drugs whose only targets push the wrong way |
 | `edges.tsv` | drug x target with action types and source |
 | `evidence.tsv` | target evidence items (claims, statements, findings, genetics) and the top papers per candidate |
