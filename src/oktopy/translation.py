@@ -541,7 +541,8 @@ def main(argv=None):
 def atlas_data(db, public=False):
     """{"translation": {...}} for the atlas page "Models vs human", or {} without outputs (or no animal datasets).
     Reads results/translation/ (override: $OKTOPY_TRANSLATION_DIR). A public build keeps only datasets in the store and
-    outside [release] private_datasets, and features that are in the store."""
+    outside [release] private_datasets, and features that are in the store; its statement rows are recomputed from
+    the claim rows it keeps."""
     d = out_dir()
     f = d / "feature_model.tsv"
     if not f.exists():
@@ -560,6 +561,17 @@ def atlas_data(db, public=False):
                and any(x and not x.startswith("finding:") and (x in priv or x not in in_store)
                        for x in str(r.datasets).split(";"))}
         fm = fm[~fm.model.isin(bad)]
+        # a statement row lists and counts its member claims, the claims of private papers among them: rebuilt from
+        # the claim rows the page keeps, with the statements and members of the (release) store
+        fc = fm[fm.kind.eq("claim")].copy()
+        fc["z"] = pd.to_numeric(fc.z, errors="coerce")
+        st, members = statements(db)
+        fs = statement_features(st, members, fc) if len(fc) else pd.DataFrame(columns=FM_COLS)
+        fm = pd.concat([x for x in (fm[~fm.kind.eq("statement")], fs.round(4)) if len(x)], ignore_index=True) \
+            if len(fm) + len(fs) else fm
+        fm = fm.astype(object).where(fm.notna(), "")
+        if fm.empty:
+            return {}
     fid_f, best_f = d / "model_fidelity.tsv", d / "best_model.tsv"
     if public:  # the shares on the page must count the features the page shows, so they are recomputed from fm,
         # not read from the run's table, which counted the owner-only claims and the private models too

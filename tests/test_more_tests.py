@@ -190,6 +190,44 @@ def test_release_drops_pooled_evidence(tmp_path):
     assert removed["evidence tables pooled over private data"] == 2
 
 
+def test_release_replaces_rating_scope(tmp_path):
+    """The ratings per other region / species come from the public re-rating, not the full store (whose score_pivot
+    can name a private dataset); scores stay numbers; with no public rows the stale table is dropped."""
+    from oktopy import release
+    con = sqlite3.connect(tmp_path / "s.sqlite")
+    pd.DataFrame({"claim_id": ["p-C1"], "verdict": ["Supported"], "evidence_text": [""]}).to_sql("claim", con, index=False)
+    pd.DataFrame({"claim_id": ["p-C1"], "dataset": ["pub"], "role": ["replication"], "outcome": ["reproduced"]}).to_sql(
+        "claim_dataset", con, index=False)
+    pd.DataFrame({"claim_id": ["p-C1"], "facet": ["region"], "target": ["putamen"], "score": [0.9],
+                  "score_pivot": ["secret"], "k_tests": [2], "reasons": ["full store"]}).to_sql(
+        "claim_rating_scope", con, index=False)
+    try:
+        release.UNTESTED.clear()
+        release.UNTESTED["claim_rating_scope"] = [{"claim_id": "p-C1", "facet": "region", "target": "putamen",
+                                                   "score": "0.4", "score_pivot": "pub", "k_tests": "1", "reasons": ""}]
+        release.apply_ratings(con, {})
+        got = con.execute("SELECT claim_id, score_pivot, score, typeof(score), k_tests, reasons "
+                          "FROM claim_rating_scope").fetchall()
+        assert got == [("p-C1", "pub", 0.4, "real", 1, None)]
+        release.UNTESTED.clear()
+        release.apply_ratings(con, {})
+        assert not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'claim_rating_scope'").fetchone()
+    finally:
+        release.UNTESTED.clear()
+
+
+def test_public_atlas_refuses_private_names(monkeypatch):
+    """A public page is not written if its data names a private dataset anywhere, not only in the dataset table."""
+    from oktopy import atlas
+    from oktopy import config as cfg
+    monkeypatch.setattr(cfg, "PRIVATE_DATASETS", frozenset({"secret"}))
+    d = {"datasets": [{"dataset": "pub"}], "region_rating": [{"c": "p-C1", "score_pivot": "secret"}]}
+    with pytest.raises(SystemExit) as e:
+        atlas.refuse_private(d)
+    assert "1 private mentions" in str(e.value) and "D.region_rating[].score_pivot" in str(e.value)
+    assert atlas.refuse_private({"datasets": [{"dataset": "pub"}], "region_rating": [{"c": "p-C1"}]}) is None
+
+
 # ---------------------------------------------------------------- indirect organisms
 
 

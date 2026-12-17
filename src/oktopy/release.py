@@ -245,8 +245,9 @@ def rerate(public_db, python):
             raise RuntimeError("re-rating failed:\n" + r.stderr[-3000:])
         with open(Path(tmp) / "claim_rating.tsv", newline="") as fh:
             rows = {row["claim_id"]: row for row in csv.DictReader(fh, delimiter="\t")}
-        UNTESTED.clear()  # the untested reasons of the public store (oktopy.untested), written in apply_ratings
-        for name, f in (("claim_untested", "claim_untested.tsv"), ("untested_counts", "untested_counts.tsv")):
+        UNTESTED.clear()  # the untested reasons and scope ratings of the public store, written in apply_ratings
+        for name, f in (("claim_untested", "claim_untested.tsv"), ("untested_counts", "untested_counts.tsv"),
+                        ("claim_rating_scope", "claim_rating_scope.tsv")):
             if (Path(tmp) / f).is_file():
                 with open(Path(tmp) / f, newline="") as fh:
                     UNTESTED[name] = list(csv.DictReader(fh, delimiter="\t"))
@@ -254,7 +255,7 @@ def rerate(public_db, python):
     return rows, version
 
 
-UNTESTED = {}  # table -> rows of the public store's untested reasons (rerate)
+UNTESTED = {}  # table -> rows of the public store's untested reasons and scope ratings (rerate)
 
 
 def _num(v):
@@ -264,9 +265,29 @@ def _num(v):
         return None
 
 
+def replace_scope(con, recs):
+    """Replace claim_rating_scope (each claim's rating per other region and per other species) by the public rating's
+    rows. The full store's rows were rated with every dataset, private ones included, and score_pivot can name one,
+    so a stale table would publish them: without public rows the table is dropped. The rows go into the table as the
+    store made it, so its column types (scores as numbers) hold; empty cells become NULL as in the store."""
+    if not recs:
+        con.execute("DROP TABLE IF EXISTS claim_rating_scope")
+        return
+    cols = list(recs[0])
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='claim_rating_scope'").fetchone():
+        con.execute("DELETE FROM claim_rating_scope")
+        for c in [c for c in cols if c not in set(_cols(con, "claim_rating_scope"))]:
+            con.execute(f"ALTER TABLE claim_rating_scope ADD COLUMN '{c}'")
+    else:
+        con.execute(f"CREATE TABLE claim_rating_scope ({', '.join(repr(c) for c in cols)})")
+    con.executemany(f"INSERT INTO claim_rating_scope ({', '.join(repr(c) for c in cols)}) VALUES ({_ph(len(cols))})",
+                    [[None if r[c] in ("", None) else r[c] for c in cols] for r in recs])
+
+
 def apply_ratings(con, rows):
     """Write the new ratings into the claim table and rebuild each claim's evidence text from public tests only. The
-    untested reasons (claim_untested, untested_counts) are replaced by those of the public store's rating."""
+    untested reasons (claim_untested, untested_counts) and the ratings beyond each claim's scope (claim_rating_scope)
+    are replaced by those of the public store's rating."""
     for name in ("claim_untested", "untested_counts"):
         con.execute(f"DROP TABLE IF EXISTS '{name}'")
         recs = UNTESTED.get(name)
@@ -274,6 +295,7 @@ def apply_ratings(con, rows):
             cols = list(recs[0])
             con.execute(f"CREATE TABLE '{name}' ({', '.join(repr(c) for c in cols)})")
             con.executemany(f"INSERT INTO '{name}' VALUES ({_ph(len(cols))})", [[r[c] for c in cols] for r in recs])
+    replace_scope(con, UNTESTED.get("claim_rating_scope"))
     have = set(_cols(con, "claim"))
     cols = [c for c in RATING_COLS if c in have]
     counts = {}
