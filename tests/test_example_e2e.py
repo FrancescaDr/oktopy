@@ -58,6 +58,11 @@ def _smoke_atlas(page, tmp_path):
     r = subprocess.run([node, str(smoke), str(page)], capture_output=True, text=True)
     assert r.returncode == 0 and r.stdout.startswith("ok"), r.stdout[-2000:] + r.stderr[-4000:]
     assert "donors ok" in r.stdout, "the dataset pages show no donor metadata (oktopy.donors)"
+    # every route in a real DOM (jsdom), with the UMAP controls checked, where jsdom can be found (NODE_PATH)
+    if subprocess.run([node, "-e", "require.resolve('jsdom')"], capture_output=True).returncode == 0:
+        h = Path(__file__).parent / "js" / "atlas_harness.cjs"
+        r = subprocess.run([node, str(h), str(page), "--max", "10"], capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout[-4000:] + r.stderr[-2000:]
     s = page.read_text()
     i = s.index("const D = ") + len("const D = ")
     d, n = json.JSONDecoder().raw_decode(s[i:])
@@ -141,6 +146,16 @@ def test_worked_example_runs_and_rates_the_planted_claims(tmp_path):
     assert n_tests == 2
     assert (out / "reports" / "atlas.html").stat().st_size > 50_000
     _smoke_atlas(out / "reports" / "atlas.html", tmp_path)
+    # the same store must give the same bytes: a set reaching the page once made the build depend on the hash seed,
+    # which breaks a release checksum (the page carries the store's build time, not the clock)
+    pages = []
+    for seed in ("0", "1"):
+        q = tmp_path / f"seed{seed}.html"
+        r2 = subprocess.run([sys.executable, "-m", "oktopy", "atlas", "--out", str(q)], cwd=out,
+                            env={**env, "PYTHONHASHSEED": seed}, capture_output=True, text=True, timeout=900)
+        assert r2.returncode == 0, r2.stdout[-2000:] + r2.stderr[-2000:]
+        pages.append(q.read_bytes())
+    assert pages[0] == pages[1], "the atlas is not byte-reproducible across PYTHONHASHSEED"
     # certainty: two cohorts start at Moderate; never above High, the untested claim Very low
     cert = dict(con.execute("SELECT claim_id, certainty FROM claim WHERE origin = 'published'"))
     assert cert["jones2025-C04"] == "Very low" and {cert[c] for c in got} <= {"High", "Moderate", "Low", "Very low"}

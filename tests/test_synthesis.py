@@ -150,7 +150,8 @@ def test_atlas_script_has_no_repeated_top_level_names():
     import re
     from pathlib import Path
     import oktopy
-    t = (Path(oktopy.__file__).parent / "atlas_template.html").read_text()
+    from oktopy.atlas import template_text
+    t = template_text()
     js = t[t.index("<script>") + 8:t.rindex("</script>")]
     names, depth, i, n = collections.Counter(), 0, 0, len(js)
     decl = re.compile(r"(?:const|let|var)\s+([A-Za-z_$][\w$]*)|(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)|class\s+([A-Za-z_$][\w$]*)")
@@ -188,6 +189,18 @@ def test_atlas_script_has_no_repeated_top_level_names():
                         k = j + 1
                         while js[k] != d:
                             k += 2 if js[k] == "\\" else 1
+                        j = k
+                    elif d == "/" and js[:j].rstrip()[-1:] in tuple("(,=:[!&|?{};+-*%<>~^"):
+                        # a regex literal inside ${ ... }, such as .replace(/"/g, ...): its quotes open no string
+                        k, cls = j + 1, False
+                        while cls or js[k] != "/":
+                            if js[k] == "\\":
+                                k += 1
+                            elif js[k] == "[":
+                                cls = True
+                            elif js[k] == "]":
+                                cls = False
+                            k += 1
                         j = k
                 j += 1
             i = j
@@ -238,3 +251,10 @@ def test_atlas_script_has_no_repeated_top_level_names():
     assert depth == 0
     assert len(names) > 100
     assert [k for k, v in names.items() if v > 1] == []
+
+
+def test_rules_for_the_atlas_match_the_rating():
+    from oktopy import synthesis
+    r = synthesis.rules()
+    assert r["version"] == synthesis.RULES_VERSION
+    assert {k: tuple(v) for k, v in r["weights"].items()} == synthesis.WEIGHTS

@@ -97,6 +97,15 @@ def rate(members):
     return dict(verdict=v, certainty=cert, w_for=F, w_against=A, w_unsettled=U, reason=reason)
 
 
+def rules():
+    """The rating rule as data (weights per member verdict as for, against, unsettled for a supporting member; the
+    verdict thresholds as fractions of T), for the atlas's "how a consensus statement is built" panel."""
+    return {"version": RULES_VERSION, "weights": {k: list(w) for k, w in WEIGHTS.items()},
+            "thresholds": {"supported": "A = 0 and F >= 2/3 T", "partly supported": "A = 0 and 1/3 T <= F < 2/3 T",
+                           "contested": "F > 0 and A > 0", "contradicted": "F = 0 and A >= 2/3 T",
+                           "inconclusive": "otherwise", "not yet tested": "T = 0"}}
+
+
 # ---------------------------------------------------------------- build
 def load_statements(path):
     data = yaml.safe_load(Path(path).read_text()) if Path(path).exists() else None

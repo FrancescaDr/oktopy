@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased: experiment records and donor metadata (0.7.0+experiments)
+## 0.12.0 (unreleased): experiment records and donor metadata
 
 Experiments: the orthogonal wet-lab experiments (in situ hybridisation, immunostaining, RT-qPCR, western blot, cell
 or animal models) that a paper's authors ran to check its sequencing claims, stored as records linked to those
 claims, shown in the atlas and never rated. No verdict, certainty or score changes: the rating does not read the new
 tables, and a test rates the worked example with and without its experiments and finds every rating equal. A
-project without experiment files is built and rated exactly as by 0.7.0.
+project without experiment files is built and rated exactly as by 0.11.0.
 
 - Records: `claims/experiments/<paper_id>.yaml`, ids `<paper_id>-E<nn>`, linked to claims of the same paper
   (`claims`); fields, vocabularies and rules in `claims/SCHEMA.md` and `config/schema.toml [experiment]` (template
@@ -41,6 +41,207 @@ project without experiment files is built and rated exactly as by 0.7.0.
 - Public release: experiment records of private papers are removed with the papers' claims.
 - Worked example: four experiments (one confirms, one contradicts, one not significant, one converted from a
   former imaging claim). Skill: how to extract experiments (`references/extraction.md` section 9).
+- Tests: the check for repeated top-level names in the page script skips regex literals inside template expressions
+  (`.replace(/"/g, ...)` in the glossary helper opened a string there, so the scan lost count of the names).
+
+## 0.11.0 (2026-12-17)
+
+- **The drug-candidate score stops saturating** (`oktopy repurpose`). An item of a disease-vs-control expression
+  claim naming one or two genes, or of a survey DE gene, rated Supported with High certainty, had weight exactly 1,
+  and `1 - (1 - 1) = 1` pinned its target at `evidence = 1`: no further evidence, for or against, could move it. The
+  drug score inherited the ceiling, since `S` was a noisy-or over the best three targets, so a drug on one such
+  target tied with a drug on three, and `score = S x M x N` collapsed onto the handful of values `M x N` takes. In
+  the diabetes type 2 run 38 of 219 targets sat at `evidence = 1`, 21 drugs tied at `score = 1.00`, and `SCN3A`
+  alone — one survey finding, 49 interchangeable ligands — carried 41 of the top 60 candidates, which were sodium-
+  channel blockers and opioid agonists; in the lung run 541 of 2588 targets sat at 1 and 19 of the top 20 candidates
+  tied at 1, 16 of them riding `ADRB2`. Three changes, none of which depends on where an item came from:
+  - every evidence item now enters capped at `0.7 x weight` (no single observation is conclusive), and the items of
+    one **source** — the paper of a claim, the consensus statement, the survey, a genetics source — combine with the
+    i-th counting `0.5 ** i` before the sources combine as a noisy-or. `evidence` therefore stays below 1 and rises
+    with every independent observation: 0.70 for one Supported / High item, 0.81 for two of one source, 0.91 for two
+    sources, 0.97 for three. `targets.tsv` gains `n_sources`;
+  - a target's evidence is tempered for a drug by its **selectivity** `1/sqrt(max(1, n_drugs/20))`: a target with
+    dozens of interchangeable ligands says less about any one of them (1 up to 20 drugs, 0.63 at 50). `targets.tsv`
+    gains `selectivity`;
+  - `S` combines **all** the drug's fitting targets, the i-th counting `0.7 ** i`, so a drug on several supported
+    targets strictly beats one on a single target of the same strength. `candidates.tsv` gains `n_targets`, and the
+    tie-break after `support_sum` is now the number of fitting targets.
+
+  On the same inputs and caches: diabetes type 1 keeps the gliptins at the top (saxagliptin first, 8 DPP4 drugs in
+  the top 20) with 9 distinct scores in the top 20 instead of 6; diabetes type 2 drops from 4 drugs tied at 1.00 to
+  2 tied at 0.70 with 10 distinct scores in the top 20, `SCN3A` falls from 17 of the top 20 to 4, and HGF and CHRNA3
+  antagonists enter; lung drops from 19 tied at 1.00 to one drug at 0.875 with 14 distinct scores in the top 20,
+  `ADRB2` bronchodilators leave the top entirely and MMP inhibitors (marimastat, andecaliximab), the integrin αv
+  antagonist cilengitide, cathepsin K inhibition and PTGER2 agonists take their place.
+
+  The ranking changes in every field; projects should diff their verdicts and candidate lists before bumping the pin.
+
+- The gene -> Ensembl lookup batches its genes in sorted order, so its cache key no longer depends on the order the
+  targets came in — an order that follows the evidence, and so changed whenever the scoring did.
+
+## 0.10.1 (2026-12-17)
+
+- Private data in public releases and pages, found while releasing a field with a private dataset on 0.10.0.
+  `oktopy release` re-rated the public store but kept the owner's `claim_rating_scope` table, whose score pivot and
+  reasons name the private dataset and paper, so the release audit failed and the release was marked not public; the
+  public rating's scope rows now replace it (the table is dropped when the public rating has none). In the public
+  atlas, the "Models vs human" statement rows listed and counted the member claims of private papers; they are now
+  recomputed from the claim rows the public page keeps. `oktopy atlas --public` runs the private-name audit on the
+  page data and stops before writing if any private dataset, paper or gene module is named. No rating changes.
+
+## 0.10.0 (2026-12-16)
+
+- Fixes found in the release review: `oktopy translation` read the DE cache with the cell class as it is written in
+  the data, while the cache names its files with spaces and brackets replaced, so every class whose name has a space
+  (T cells, Dendritic cells, Smooth muscle...) was "not testable" in every model and the published share reproduced
+  counted only the single-word classes. The atlas is byte-reproducible again (the gene index came out of a set, so
+  the page depended on PYTHONHASHSEED and a release checksum changed between builds). `oktopy atlas --public` stops
+  if the store still holds a dataset named in `[release] private_datasets`, instead of publishing it (the public page
+  is built from a release store). The public model-fidelity shares are recomputed from the features the public page
+  shows. The survey tiles count the comparison on screen only, composition similarity and its outlier flag compare
+  inside one species/model group, and the sex and stage blind spots are per model, so no mouse model is pooled with
+  another or with human. The home page counts the genes a claim names (not every gene of a signature) and picks its
+  examples in a fixed order. The timeline counts donors whose diagnosis is outside a comparison as "not in this
+  comparison" instead of dropping them. The page parts under `atlas/` are covered by the packaging test, so a part
+  that the build never joins fails the suite.
+
+- Story and consensus pages (atlas): the Story uses the full width with its prose in two balanced columns and says
+  its order at the top: human tissue first by stratum, then every model on its own, then the comparison across
+  species; within each part, paragraphs (by the statements they cite; the prose is not changed) and statements run
+  strongest first (supported with high certainty, partly supported, contested, inconclusive, contradicted, not yet
+  tested), with the clearest human findings first. Statement strips draw only the comparisons their statements were
+  tested in, at a fixed width with abbreviated headers (full name on hover), scroll inside the figure instead of
+  wrapping, clamp the statement to two lines and show ten rows before "show all". The consensus page explains how a
+  statement is built (members, weights, thresholds, certainty, why the comparison dots are context only, a worked
+  example from the field's own statements), puts the consistent statements first, then partly supported (light
+  green), contested (amber), inconclusive, not holding and not yet tested. The store's synthesis data carry the rule
+  (`synthesis.rules()`). No statement or claim is rated differently.
+- Atlas pages (papers, cell types, genes, ask): headers use the full content width. Papers: each paper is marked
+  "full text available" or "claims & quotes only" and links to its DOI, PubMed and data accessions (`pmid` is read
+  from the store's source table); in the reader the notes sit beside their paragraph and are about twice as wide with
+  less padding, so a paper reads shorter. Cell types opens with the "Cell by cell" figure. Genes: the genes the claims
+  name become a figure (top 40 by claims, stacked by rating, with a gene by cell-type dot matrix; filters by cell type
+  and species; case variants of a symbol merged, species kept apart by the filter), the full table below, collapsed.
+- Atlas home is a first overview: what was done with the counts (papers → claims → datasets → tests → ratings),
+  Figure 1, the 3-5 most consistent consensus statements as one-liners, an "Explore" grid (one line and a number or
+  small picture per part; Across datasets, Timeline, Mouse models vs human and Drug candidates only when the build
+  has their data), the question box, "How solid is the published literature" (top themes, the rest behind "show all")
+  and project links (`[atlas] repo_url`, `data_url`). "What the claims add up to" and "Cell by cell" leave home.
+- The Overview tab is gone; its page stays without a tab for the pooled figures and reference knowledge (old
+  `#overview/...` links work; `#overview/sec-lit` goes to home), with long statement lists in two columns.
+- Glossary (`oktopy.glossary`, page `#glossary/<term>`): verdicts, certainty and the GRADE domains, outcomes, support
+  score, informative test, internal vs cross-dataset, pseudobulk, donor level, region and model scope, context-only
+  tests, consensus statements, untested categories, data-derived findings; each with how it is computed and an
+  example, thresholds read from `oktopy.rating`. Small (i) links next to these labels on claim pages, Methods and
+  home. A project rewords or adds entries with `claims/glossary.tsv`.
+- `oktopy celltypes` (new engine step, `oktopy.celltypes`, docs/celltypes.md): the cell-type report of every dataset
+  (`results/celltypes/`, `results/umaps/`) from the harmonised h5ad, the same for every field: top DEGs per class
+  (one-vs-rest Wilcoxon), a z-scored heatmap matrix, the authors' label -> class flows, a confusion matrix of
+  harmonised class vs an independent marker call with per-label agreement and flagged labels, and an embedding with
+  donor and sex codes. Datasets labelled from Leiden clusters say so. `--out DIR` for trial runs; the atlas reads
+  another folder with `[atlas] celltypes_dir` or `$<PREFIX>_CELLTYPES_DIR`. Dataset page: DEG heatmap across the full
+  width, a key-value annotation strip, an alluvial plot and the confusion matrix; the embedding's controls (dot size
+  now visible as discs from 2 px; colour by class, authors' label, diagnosis, donor, sex) are delegated handlers.
+  Earlier reports still render.
+- `oktopy survey` (`oktopy.survey`, docs/survey.md): basic analyses across the harmonised datasets that need no claim,
+  per species, model (mouse models never pooled), tissue and comparison: cell-class composition (logit share per donor
+  unit, DerSimonian-Laird with I²), consensus DEGs from the edgeR DE cache (weighted Stouffer and inverse-variance
+  log fold change, reproducibility counts) and co-expression modules found per dataset and kept when they recur
+  (Jaccard matching), scored per donor and tested against each comparison, sex, age and stage. Every pooled result is
+  a data-derived finding rated by one fixed rule with the claims' verdict words, written to `results/survey/`
+  (`findings.tsv`, the contract read by translation and repurpose) and never into claim ratings. Of the genes, only
+  the supported ones seen in at least `findings_min_k` (3) datasets become findings, the `findings_top` (20) strongest
+  per species x model x region x comparison x class x direction, so a genome-wide meta-analysis does not drown the
+  model comparison and the drug candidates in weak genes; every consensus gene stays in `de_consensus.tsv`. Atlas tab
+  "Across datasets" (forest plots, consensus-gene strip and volcano, module recurrence matrix, association heatmap).
+- Study timeline and blind spots (`oktopy timeline`, `oktopy.timeline`, atlas tab "Timeline"): papers in publication
+  order (curated `inventory/publication_dates.tsv` or `--dates`, else the year; same-date papers are concurrent); each
+  claim new, co-discovered or a repeat of an earlier claim (same consensus statement and direction, or same cell
+  class + genes/process + direction + claim family; `claims/claim_equivalence.tsv` settles any pair), and the earlier
+  claims it contradicts. Per study: new claims by outcome, repeats and whether they hold, contradictions, and a
+  contribution score (new findings x verdict weight x certainty weight, `[timeline]` weights). Figures: knowledge
+  curve, one bar per study, saturation with a trend. Blind spots: coverage matrix (cell class x species/model x
+  modality x region, case/control donors), sex/stage/ancestry, claims untested for lack of data, and a ranked list of
+  missing datasets with what each would add. Human and each species apart; ratings unchanged. Outputs in
+  `results/timeline/`; the atlas reads them (or `$OKTOPY_TIMELINE_DIR`); `--public` pages read
+  `timeline_public.json` (no private papers or datasets).
+- Mouse models against the human disease (`oktopy translation`, `oktopy.translation`; docs/translation.md): every
+  human claim, consensus statement and data-derived survey finding that holds is checked in each animal model, the
+  models kept apart (from the cross-species tests, and the DE cache with one-to-one orthologues for survey findings).
+  Outputs `results/translation/feature_model.tsv`, `model_fidelity.tsv` (share reproduced per model with a Wilson 95%
+  interval, per kind, consensus statement and cell class) and `best_model.tsv` (per feature the models that
+  reproduce it, ranked); atlas tab "Models vs human" (hidden without animal datasets). Context only: no human rating
+  changes.
+- `oktopy repurpose`: drug candidates for the field's disease from the findings that hold (human claims rated
+  Supported / Likely / Partly supported, supported consensus statements, survey DE genes and modules, genetics), each
+  target with its direction; Open Targets, ChEMBL, ClinicalTrials.gov and Europe PMC lookups cached under
+  results/repurpose/cache/; a deterministic score (target support x direction fit x clinical maturity x novelty), five
+  categories, "would worsen" flags, a clinic check against the disease's own drugs. Atlas tab "Drug candidates"
+  (owner-only: left out of `--public` pages unless `[repurpose] public = true`). Equal scores (the support term
+  saturates for a drug on several strong targets) are ranked by the total fitting evidence of the drug's targets.
+  Labelled as computational hypotheses
+  for research, not treatment advice. docs/repurpose.md.
+
+## 0.9.0 (2026-12-15)
+
+Why each claim is untested, and tests for subpopulations and within-group comparisons. A project that changes no
+config or curated file is tested and rated exactly as by 0.8.0 (rating rules stay 2.2.0); it gains the untested
+categories.
+
+- Untested categories (`oktopy.untested`, written by `oktopy rating`): every Untested claim gets one category (data,
+  modality, publication, resource, engine, curation, by_design, unclear), a code within it, a reason in plain words,
+  what would make it testable, and the evidence it rests on (the notes of its not-testable rows counted over
+  datasets). The counts add up to the untested total. Outputs `claims/store/claim_untested.tsv`,
+  `untested_counts.tsv`, the column `untested_category` in `claim_rating.tsv`, store tables `claim_untested` and
+  `untested_counts`, a panel on the atlas's methods page and the reason and fix on each untested claim's page. A row
+  in `claims/untested_reasons.tsv` (claim_id, category or code, reason, fix) settles what only a person can judge;
+  free-text categories from earlier versions are read with the same rules. A public release replaces both tables
+  with those of its re-rating, so they hold no private claim or count.
+- Marker-gated subpopulations (`[tests] states`, `gate = true` on a state in `config/states.toml`): in datasets
+  without references the state is the top `gate_quantile` (default 10%) of its group by the mean z-scored expression
+  of its markers. Rated as indirect evidence ("marker-gated state labels", like transferred labels); its markers are
+  left out of the claim's genes in `state_versus`. Group options `transfer = false` (never transfer, e.g. private
+  references) and `datasets = [...]`.
+- Within-group communication (`[tests] communication` plus `claims/communication_within.tsv`): one sender or
+  receiver (a class or a state) against another in the same units, or one pair set against another; per unit the
+  mean log CPM of the pairs (or the share expressed), Wilcoxon signed-rank (`communication_within`).
+- `claims/state_labels.tsv` rows with dataset `*` apply to every dataset whose label column has the labels: a merged
+  class (`cell_class` "Endothelial;Pericytes") or an author label several datasets share.
+- DE landscape `overlap`: optional `contrast` and `region` columns for the first table (late-stage genes in one region
+  against early-stage genes in another).
+
+Checked on copies of three projects with every test switched on and the new curated files: untested claims went
+from 130 to 114, 61 to 59 and 166 to 160 (24 claims gained a verdict, none changed otherwise), and no claim is left
+in `unclear`. With no switch or curated file changed, every store table matches 0.8.0.
+
+## 0.8.0 (2026-12-15)
+
+Four new re-tests for claims that had no engine test, each opt-in in `[tests]`; a project without the switches is
+tested and rated exactly as by 0.7.0 (rating rules stay 2.2.0).
+
+- Gene sets (`[tests] genesets = {LIB = "path.gmt"}` plus `claims/geneset_claims.tsv`): a claim that names a pathway
+  but lists no genes is tested as a donor signature score on the named MSigDB-style sets (5 to 500 genes, kind
+  `pathway_genes`, signature `geneset:<sets>`). `oktopy genesets suggest` proposes sets for each claim from its
+  statement, `oktopy genesets check` checks the mapping file. Claims with their own genes keep them.
+- Cell-cell communication (`[tests] communication = true`, or a table with `resource`): a ligand-receptor claim that
+  names no genes (one that does keeps its gene test) is tested per unit as the mean z-scored ligand and receptor
+  expression of the pairs it names (from the LIANA consensus resource; a complex takes its lowest subunit), between
+  groups or along the stage (`template_used` = `communication_lr`).
+- DE landscape (`[tests] landscape = true` plus `claims/landscape.tsv`): claims about the number, share or overlap
+  of DE genes per class are tested from the DE cache (`specific_share` against one half, `top_class`,
+  `share_down`, `overlap`; `de_landscape`, a pattern template).
+- Share along the stage (`[tests] share_along_stage = true`): a pathology-correlation claim about a class with no
+  genes is tested as that class's share along the stage (`composition_clr`).
+- Claim page: an evidence card with each dataset's d and its standard error (forest plot), the weight it got, its
+  flags, the one-donor-out and donor-downsampling results and the other DE methods. The store loads
+  `rating_test`, `claim_meta`, `multiverse_*` and `perturbation_*` for it; a public release drops `rating_test` and
+  `claim_meta` when private data were pooled into them.
+- `[rating] indirect_organisms` (default `["macaque"]`) names the organisms whose evidence counts as indirect; the
+  default is what earlier versions did, now written in RATING.md, which before said "non-human".
+- The CLI warns when a project's config turns on a switch newer than the oktopy version it pins.
+- Docs: README lists the three public stores and says the meta step is a summary the rating does not read;
+  concepts.md maps claim templates to the test that runs and lists the templates with no engine test (chromatin,
+  spatial, trajectory) and which tests are covariate-adjusted.
 
 ## 0.7.0 (2026-12-12)
 

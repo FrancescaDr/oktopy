@@ -76,6 +76,17 @@ STATES_ON = bool(TESTS.get("states", False))
 # [tests] designs = true: claims listed in claims/design_tests.tsv are tested by the curated design named there
 # (oktopy.designs: spatial niches and neighbourhoods, pseudotime, paths between states, ...). Off by default.
 DESIGNS_ON = bool(TESTS.get("designs", False))
+# 0.8.0, each off by default:
+# [tests] communication = true (or a table with `resource`): communication_liana claims get the donor-level
+#   ligand-receptor test (oktopy.communication) instead of the expression proxy on their named genes
+# [tests] landscape = true: claims listed in claims/landscape.tsv are tested on the shape of the DE result
+#   (oktopy.landscape: DEG specificity, the class with most DEGs, share of DEGs down, overlap of two contrasts)
+# [tests] share_along_stage = true: pathology_correlation claims about a class's share along the stage (no genes,
+#   no subpopulation) go to the CLR composition test along the stage instead of stopping at "no signature genes"
+# [tests] genesets (oktopy.genesets) adds named gene sets to claims without genes; it acts in signatures()
+COMM_ON = bool(TESTS.get("communication", False))
+LANDSCAPE_ON = bool(TESTS.get("landscape", False))
+SHARE_STAGE_ON = bool(TESTS.get("share_along_stage", False))
 STAGE_CONTRAST = str(STAGE.get("contrast", "stage"))
 STAGE_LABEL = str(STAGE.get("label", "stage"))
 N_PERM = 2000
@@ -242,7 +253,9 @@ def composition_test(dataset, regions, classes, contrast, expected, units=None, 
     return pd.DataFrame(rows)
 
 
-# claims/state_labels.tsv, one row per claim x dataset whose nuclei carry the claim's state as an author label:
+# claims/state_labels.tsv, one row per claim x dataset whose nuclei carry the claim's state as an author label (0.9.0:
+# dataset "*" applies the row to every dataset whose label column has any of the labels, e.g. label_column cell_class
+# and labels "Endothelial;Pericytes" for a claim about a merged class; a dataset's own row wins over "*"):
 #   claim_id, dataset, label_column (obs column), labels (";"-separated; their nuclei are pooled), within (";"-separated
 #   cell classes forming the denominator; empty: all nuclei of the unit), measure (numeric unit column for a continuous
 #   contrast; empty: the stage), other_datasets (empty: datasets without the labels keep their usual test; "none": they
@@ -272,6 +285,17 @@ def label_obs(dataset, column):
         srt = o.enrichment.astype(str).str.lower().eq("sorted").values
         o = o[np.where(o.cell_class.astype(str).isin(SORTED_CLASSES).values, srt, ~srt)]
     return o
+
+
+def labels_present(dataset, column, labels):
+    """Whether the dataset's nuclei carry any of the labels in `column` (for claims/state_labels.tsv rows with dataset
+    "*"; e.g. column cell_class and labels "Endothelial;Pericytes" for a merged class)."""
+    want = [x.strip() for x in str(labels).split(";") if x.strip()]
+    try:
+        o = label_obs(dataset, column)
+    except (KeyError, FileNotFoundError, OSError):
+        return False
+    return bool(column in o and o[column].astype(str).isin(want).any())
 
 
 def label_composition_test(dataset, regions, spec, contrast):
@@ -352,6 +376,31 @@ def unit_logcpm_z(dataset, region, cls):
     x = pd.read_csv(f, index_col=0)
     lc = np.log2(x.div(x.sum(0), axis=1) * 1e6 + 1)
     return lc.sub(lc.mean(1), axis=0).div(lc.std(1).replace(0, np.nan), axis=0).dropna()
+
+
+@lru_cache(maxsize=32)
+def unit_logcpm(dataset, region, cls):
+    """Pseudobulk log2(CPM+1) of one region x class (genes x units), or None."""
+    f = DE / dataset / "input" / f"{region}__{fname(cls)}.csv.gz"
+    if not f.exists():
+        return None
+    x = pd.read_csv(f, index_col=0)
+    return np.log2(x.div(x.sum(0), axis=1) * 1e6 + 1)
+
+
+def input_classes(dataset, region):
+    """Cell classes with a pseudobulk input file in one region (file names, as fname writes them)."""
+    pre = f"{region}__"
+    return sorted(f.name[len(pre):-len(".csv.gz")] for f in (DE / dataset / "input").glob(f"{pre}*.csv.gz"))
+
+
+def _units_of(dataset, regions, contrast):
+    """(n_case, n_ref) of a contrast from the DE log: the largest over the regions' classes (for weights)."""
+    lg = de_log(dataset)
+    n = lg[lg.region.isin(regions) & lg.contrast.eq(contrast)]
+    if not len(n):
+        return np.nan, np.nan
+    return float(n.n_case.max()), float(pd.to_numeric(n.n_ref, errors="coerce").max())
 
 
 def donor_score_test(dataset, region, cls, contrast, genes_dir, ut=None):
@@ -751,6 +800,9 @@ def _test_claim(ctx, dataset, sigs, claim=None):
     mine = state_labels()
     mine = mine[mine.claim_id.eq(str(getattr(ctx, "claim_id", "")))]
     lab = mine[mine.dataset.eq(dataset)]
+    if not len(lab) and mine.dataset.eq("*").any():  # 0.9.0: "*" = every dataset whose label column has the labels
+        star = mine[mine.dataset.eq("*")]
+        lab = star[[labels_present(dataset, r.label_column, r.labels) for r in star.itertuples()]]
     if len(lab) and con not in ("within", "sex", "not_available", ""):
         spec = lab.iloc[0]
         df = pd.concat([label_composition_test(dataset, regions, spec, c) for c in con.split("+")], ignore_index=True)
@@ -763,6 +815,49 @@ def _test_claim(ctx, dataset, sigs, claim=None):
         res = states.state_test(ctx, dataset, sigs)
         if res is not None:
             return res
+    if LANDSCAPE_ON:
+        from oktopy import landscape
+        if str(getattr(ctx, "claim_id", "")) in landscape.specs():
+            df, lexp = landscape.landscape_test(ctx, dataset, regions, [fname(x) for x in classes], de_table,
+                                                lambda d: DE / d / "de", np.random.default_rng(0))
+            if df is not None and len(df):
+                nc, nr = _units_of(dataset, regions, str(con).split("+")[0])
+                df["n_case"], df["n_ref"] = nc, nr
+            res = summarise(df, lexp, "de_landscape")
+            spec = landscape.specs()[str(ctx.claim_id)]
+            res["note"] = (f"metric {spec['metric']}" + (f", claimed {spec['value']}" if spec.get("value") else "")
+                           + (f"; {res['note']}" if res.get("note") else ""))
+            if (spec["metric"] == "top_class" and res.get("outcome") == "reproduced" and df is not None
+                    and "is_top" in df and not bool(df.is_top.any())):
+                res["outcome"], res["note"] = "direction_only", res["note"] + "; more DEGs than average, not the most"
+            return [res]
+    if COMM_ON and con == "within":  # 0.9.0: communication inside one group, claims/communication_within.tsv
+        from oktopy import communication
+        if str(getattr(ctx, "claim_id", "")) in communication.within_specs():
+            stmt = str(getattr(claim, "statement", "")) if claim is not None else ""
+            df, how = communication.within_test(ctx, dataset, regions, stmt, unit_logcpm, unit_table,
+                                                input_classes, fname)
+            if df is None:
+                return [{"template_used": "communication_within", "outcome": "not_testable", "note": how}]
+            res = summarise(df, exp if exp else 1, "communication_within")
+            res["note"] = (how + (f"; {res['note']}" if res.get("note") else "")).strip("; ")
+            return [res]
+    # a communication claim that names genes keeps its gene test (communication_genes, below)
+    if (COMM_ON and ctx.test_template == "communication_liana" and (sigs is None or sigs.empty)
+            and con not in ("within", "sex", "not_available", "")):
+        from oktopy import communication
+        stmt = str(getattr(claim, "statement", "")) if claim is not None else ""
+        parts, how = [], ""
+        for c in con.split("+"):
+            df, how = communication.communication_test(ctx, dataset, regions, [fname(x) for x in classes], c, stmt, unit_logcpm, unit_table,
+                                                       STAGE_CONTRAST, stage_value,
+                                                       lambda d, r: input_classes(d, r))
+            if df is None:
+                return [{"template_used": "communication_lr", "outcome": "not_testable", "note": how}]
+            parts.append(df)
+        res = summarise(pd.concat(parts, ignore_index=True), exp, "communication_lr")
+        res["note"] = (how + (f"; {res['note']}" if res.get("note") else "")).strip("; ")
+        return [res]
     if con == "sex" and SEX:
         return sex_test(ctx, dataset, regions, classes, exp)
     if ctx.test_template == "genetic_enrichment" and claim is not None:
@@ -801,6 +896,12 @@ def _test_claim(ctx, dataset, sigs, claim=None):
     if ctx.test_template == "composition_donor" and not str(ctx.cell_state).strip():
         df = pd.concat([composition_test(dataset, regions, classes, c, exp) for c in cons], ignore_index=True)
         return [summarise(df, exp, "composition_clr")]
+    if (SHARE_STAGE_ON and ctx.test_template == "pathology_correlation" and (sigs is None or sigs.empty)
+            and not str(ctx.cell_state).strip() and classes and "ALL" not in classes and con == STAGE_CONTRAST):
+        df = composition_test(dataset, regions, classes, con, exp)
+        res = summarise(df, exp, "composition_clr")
+        res["note"] = "share along the stage ([tests] share_along_stage)" + (f"; {res['note']}" if res.get("note") else "")
+        return [res]
     if ctx.test_template in ("de_pseudobulk", "geneset_shift", "state_signature", "composition_donor",
                              "pathology_correlation", "communication_liana", "trajectory"):
         # communication / trajectory claims with a group contrast: expression-based proxy on their genes
@@ -914,6 +1015,12 @@ def signatures():
     sig = sig.assign(claim_id=sig.claim_ids.str.split(";")).explode("claim_id")
     sig["claim_id"] = sig.claim_id.str.strip()
     sig["gene"] = sig.gene.where(sig.gene != "", sig.gene_reported)
+    from oktopy import genesets  # [tests] genesets + claims/geneset_claims.tsv: named sets for claims without genes
+    if genesets.enabled():
+        extra = genesets.signature_rows(set(sig.claim_id))
+        if len(extra):
+            sig = pd.concat([sig, extra[[c for c in extra.columns if c in sig.columns or c == "claim_id"]]],
+                            ignore_index=True).fillna("")
     return sig
 
 

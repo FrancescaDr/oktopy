@@ -141,7 +141,11 @@ def score_verdict(out, inf, family, expected, null, d=None, se=None):
     out["verdict"] = v
 # project facts ([rating] and [claims] of the config file)
 EFFECT_T = set(cfg.RATING.get("effect_templates", []))
-PATTERN_T = set(cfg.RATING.get("pattern_templates", []))
+PATTERN_T = set(cfg.RATING.get("pattern_templates", [])) | {"de_landscape"}  # 0.8.0: the DE-landscape test is a pattern
+# organisms whose evidence is indirect for the field (indirectness -2 when the claim names one): [rating]
+# indirect_organisms, default ["macaque"] as before 0.8.0. A mouse claim tested in mouse data is direct evidence for it;
+# how mouse results bear on human disease is shown by the other-species tests and group comparisons, never the rating
+INDIRECT_ORG = [str(x).lower() for x in cfg.RATING.get("indirect_organisms", ["macaque"])]
 ENRICHED_SORT = set(cfg.RATING.get("enriched_sort", []))  # sorted nuclei: composition is not tissue composition
 # datasets that may share donors (not verified); reported as a caveat, not merged
 SHARED_BANK = {k: set(v) for k, v in cfg.RATING.get("shared_banks", {}).items()}
@@ -331,6 +335,8 @@ def rate_claim(c, t, cohort_of, cov):
             f.append("sorted nuclei")
         if str(r.get("state_source", "")) == "transferred":  # [tests] states: labels from another dataset's authors
             f.append("transferred state labels")
+        if str(r.get("state_source", "")) == "markers":  # [tests] states, 0.9.0: cells gated on the state's markers
+            f.append("marker-gated state labels")
         if str(r.get("state_relation", "")) == "partial":  # other-species rating: the counterpart state overlaps only
             f.append("partial state counterpart")
         inf.at[i, "flag"] = ";".join(f)
@@ -429,7 +435,7 @@ def rate_claim(c, t, cohort_of, cov):
     ind = inf["flag"].fillna("")
     w_ind = float(weights[ind.str.len() > 0].sum())
     w_two = float(weights[ind.str.count(";") >= 1].sum())
-    nonhuman = c.organisms != "human" and "macaque" in str(c.organisms)
+    nonhuman = c.organisms != "human" and any(o in str(c.organisms).lower() for o in INDIRECT_ORG)
     if nonhuman or w_two > THRESH["weight_major"]:
         out["indirectness"] = -2
         reasons.append("indirectness: " + ("non-human evidence in the claim" if nonhuman else
@@ -678,7 +684,14 @@ def main():
     # robustness domain, else 2.0.0 (the rules without either switch)
     rt["rating_version"] = SCORE_VERSION if SCHEME == "score" else RATING_VERSION if STATES else "2.1.1" if ROBUSTNESS \
         else "2.0.0"
+    # why each untested claim has no test (oktopy.untested): one category per claim, counts that add up
+    from oktopy import untested
+    un = untested.classify(rt, claims, tests_all)
+    rt["untested_category"] = rt.claim_id.map(un.set_index("claim_id").category).fillna("")
     OUT.mkdir(parents=True, exist_ok=True)
+    un.to_csv(OUT / "claim_untested.tsv", sep="\t", index=False)
+    untested.counts(un).to_csv(OUT / "untested_counts.tsv", sep="\t", index=False)
+    print("untested by category:", un.category.value_counts().to_dict(), "\n")
     rt.round(4).to_csv(OUT / "claim_rating.tsv", sep="\t", index=False)
     (pd.concat(per_test).round(4) if per_test else pd.DataFrame(columns=["claim_id", "dataset"])).to_csv(
         OUT / "rating_tests.tsv", sep="\t", index=False)

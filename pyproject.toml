@@ -47,7 +47,7 @@ where = ["src"]
 include = ["oktopy"]
 
 [tool.setuptools.package-data]
-oktopy = ["*.R", "*.html", "*.toml", "template/**/*", "example/**/*", "skill/**/*"]
+oktopy = ["*.R", "*.html", "*.toml", "atlas/**/*", "template/**/*", "example/**/*", "skill/**/*"]
 
 [tool.setuptools.exclude-package-data]
 oktopy = ["**/__pycache__/*", "**/*.pyc"]

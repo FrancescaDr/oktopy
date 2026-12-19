@@ -129,9 +129,15 @@ is a file of the field, reviewed like the claims, and the check runs on every bu
 
 ## The atlas
 
-With synthesis on, the atlas opens on **Summary**: the overview, then each stratum's text with its numbers and its
-statements (by verdict), each linking to its claims and their tests. The consensus page lists the same statements
-grouped by stratum.
+With synthesis on, the atlas opens on **Story**: the overview, then each stratum's text with its numbers and its
+statements, each linking to its claims and their tests. The order is fixed by rule and stated at the top of the page:
+strata whose datasets are human come first (in config order, wholly untested ones after the rest), then free
+sections, then model strata (datasets all non-human, or a label naming mouse, rat, animal or model), each model kept
+apart, and last the across stratum when its members include model claims (otherwise it stays with human tissue).
+Within a section, paragraphs are ordered by the mean rank of the statements they cite and statements by verdict
+(supported, partly supported, contested, inconclusive, contradicted, not yet tested), then certainty, then tests; the
+text itself is never changed. The consensus page explains the rule above with a worked example taken from the
+field's statements and lists the statements by verdict, consistent first.
 
 ## Mapping PD's consensus statements
 

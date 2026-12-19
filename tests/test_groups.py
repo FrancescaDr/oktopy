@@ -119,7 +119,8 @@ def test_atlas_script_parses_with_node(tmp_path):
     if not node:
         pytest.skip("node not installed")
     import oktopy
-    t = (Path(oktopy.__file__).parent / "atlas_template.html").read_text()
+    from oktopy.atlas import template_text
+    t = template_text()
     js = t[t.index("<script>") + 8:t.rindex("</script>")]
     f = tmp_path / "atlas.js"
     f.write_text(js)

@@ -102,7 +102,22 @@ treat thousands of nuclei from a few people as independent and are not used.
 
 `oktopy tests internal DATASET` tests the claims whose source data the dataset is (internal replication);
 `oktopy tests cross DATASET` tests every other claim in it, with the claim's regions retargeted to the dataset's
-(cross-dataset replication). The test template decides how:
+(cross-dataset replication). The test template decides how. The claim's template (`test_template`, set at extraction)
+is not always the name the result row carries (`template_used`, what actually ran):
+
+| claim template | `template_used` in the tests, store and rating |
+|---|---|
+| `composition_donor` | `composition_clr`; `composition_labels` (authors' labels); `composition_clr_sex` (one sex); `state_share` (states) |
+| `de_pseudobulk` | `de_genes`; `state_expression` (states) |
+| `geneset_shift` | `geneset_shift`; `state_expression`, `state_versus` (states) |
+| `state_signature` | `state_genes_shift`; `state_existence` (contrast `within`) |
+| `pathology_correlation` | `state_genes_shift`; `composition_clr` (share along the stage); `sex_pathology_shift` |
+| `communication_liana` | `communication_genes` (named genes only); `communication_lr` (`[tests] communication`) |
+| `trajectory` | `trajectory_genes` (named genes only) |
+| `genetic_enrichment` | the field's own names (e.g. `gwas_magma`, `twas_de_enrichment`) |
+| any, in `claims/landscape.tsv` | `de_landscape` |
+| any, in `claims/design_tests.tsv` | `design_<name>` |
+
 
 | template | test | unit |
 |---|---|---|
@@ -113,6 +128,14 @@ treat thousands of nuclei from a few people as independent and are not used.
 | `state_signature` with `within` | state existence: the genes' co-expression in nuclei against random genes, with donor spread | nuclei, checked across donors |
 | `genetic_enrichment` | the field's own test (`[tests] genetic_test`, a function of the project's package) | |
 | labels, sex (curated) | a state's share from the authors' own labels (`claims/state_labels.tsv`); claims about one sex (`claims/sex_claims.tsv`) | donor x region |
+| `geneset_shift` etc. with a named set (opt-in, 0.8.0) | a claim that names a process but no genes gets the genes of GO / Reactome / Hallmark sets (`[tests] genesets`, `claims/geneset_claims.tsv`); then the donor signature score | donor x region |
+| `communication_liana` (opt-in, 0.8.0) | ligand-receptor score per unit: ligand in the sender's pseudobulk with receptor in the receiver's, over the pairs the claim names (or all consensus pairs); Mann-Whitney or Spearman (`[tests] communication`) | donor x region |
+| DE landscape (curated, opt-in, 0.8.0) | the shape of the DE result: DEG specificity across classes, the class with most DEGs, share of DEGs down, overlap of two contrasts (`[tests] landscape`, `claims/landscape.tsv`); a pattern test | DEGs of the edgeR fits |
+| `pathology_correlation`, a class's share (opt-in, 0.8.0) | the centred log-ratio share along the stage (`[tests] share_along_stage`) | donor x region |
+| `communication_liana` with `within` (curated, opt-in, 0.9.0) | one sender/receiver (class or state) against another in the same units, or one pair set against another: per unit the mean log CPM (or share of pairs expressed), Wilcoxon signed-rank (`[tests] communication` plus `claims/communication_within.tsv`; `communication_within`) | donor x region, paired |
+| a merged class or an author label in every dataset (curated, 0.9.0) | `claims/state_labels.tsv` with dataset `*`: the share of the labels (e.g. `cell_class` "Endothelial;Pericytes") in every dataset that has them | donor x region |
+| a subpopulation without references (opt-in, 0.9.0) | `[tests] states` with `gate = true`: cells in the top 10% of the group for the state's markers (`docs/states.md`), then the usual state tests; indirect evidence in the rating | donor x region |
+| `chromatin_da`, `spatial_neighbourhood`, `trajectory` | no engine test: not testable unless a curated design covers the claim | |
 | `design_*` (curated, opt-in) | a design named per claim in `claims/design_tests.tsv`: niche shares, neighbour enrichment in spatial sections, association with a per-section pathology measure or the authors' pseudotime, order and gene trends along a diffusion pseudotime between labelled states, gene-gene correlation, class ranking, co-expression, presence within one group, composition classifier | donors (sections pooled or donor x grade) |
 
 Regions and cell classes a claim covers are tested separately and combined by a weighted Stouffer z (weights the
@@ -153,12 +176,35 @@ rules are versioned in `claims/RATING.md`; in short:
   is "Supported (no effect)" when the CI lies inside ±0.2.
 - **Certainty**: starts from the number of independent cohorts (3+ High, 2 Moderate, 1 Low), then loses a level for
   each serious problem: risk of bias (sorted nuclei), inconsistency (I², disagreeing datasets), indirectness (other
-  region, partial proxy, non-human evidence), imprecision (wide CI, fewer than 200 donor units; two levels below 30
+  region, partial proxy, a claim about an organism in `[rating] indirect_organisms`), imprecision (wide CI, fewer than 200 donor units; two levels below 30
   or a single test), dependence (most weight from the paper's own cohort). Large effects and support from other
   evidence types can raise it.
 
 Every rating carries its reasons, the regions tested and those where the evidence held, and caveats (datasets that
 may share donors).
+
+### Why a claim is untested (0.9.0)
+
+`oktopy rating` gives every Untested claim one category, so the counts add up to the untested total
+(`claims/store/claim_untested.tsv`, `untested_counts.tsv`, column `untested_category` of `claim_rating.tsv`, store
+tables `claim_untested` and `untested_counts`, a panel in the atlas's methods page and a line on each claim page):
+
+| category | meaning | examples |
+|---|---|---|
+| `data` | not enough data of the same kind | no dataset has the comparison, the claimed region or species; too few donors or nuclei |
+| `modality` | needs another kind of data | chromatin (ATAC), spatial, protein / histology / imaging, GWAS or eQTL, bulk or another cohort |
+| `publication` | the paper does not give what a test needs | no gene list and no named set fits; a subpopulation without labels or markers; a score of its own |
+| `resource` | needs an outside resource not yet added | a gene-set library, regulons (TF targets), another study's gene list |
+| `engine` | needs a test the engine does not have yet | trajectories, networks and rankings, comparisons within a group or by sex for some templates, DE inside subpopulations |
+| `curation` | needs curation in the project | a mapping row (gene set, DE landscape, communication), subpopulation labels, a contrast, a switch that is off |
+| `by_design` | cannot be tested with these data | in vitro or in vivo experiments, lineage tracing, perturbations, method or annotation statements |
+| `unclear` | no rule fits | to look at; a curated row settles it |
+
+The category comes from the engine's own evidence: the claim's template, context status and `requires`, and the notes
+of its not-testable rows counted over datasets (`evidence`, e.g. "no signature genes (19 datasets)"). Whether a
+comparison is missing everywhere or only underpowered is read from the DE cache's unit tables. A curated row in
+`claims/untested_reasons.tsv` (claim_id, category or code, reason, fix) wins where only a person can judge; each row
+records its `source` (derived or curated) and what would make the claim testable (`fix`).
 
 ## 7. Robustness and the method multiverse
 
