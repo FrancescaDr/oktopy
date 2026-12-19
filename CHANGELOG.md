@@ -33,6 +33,8 @@ by 0.12.0.
   for datasets' source papers that have no claims. The project test template checks the records
   (`test_markers_follow_the_rules`) and no longer reads `claims/markers.yaml` as a claim file.
 - The worked example has eleven marker records of its two papers.
+- Fixed: `oktopy store` reads the `pmid` column of `inventory/papers.tsv` as text. A row without a PMID, such as a
+  preprint added as a marker-only source, made every PMID a float, shown as "31042697.0" on the papers page.
 
 ## 0.12.0 (unreleased): experiment records and donor metadata
 

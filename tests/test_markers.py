@@ -189,6 +189,15 @@ def test_store_holds_the_markers(store_db):
         assert (PROJ / "claims" / "store" / f"{t}.tsv").is_file()
 
 
+def test_a_paper_row_without_pmid_keeps_the_pmids_as_written(tmp_path):
+    """A marker-only source paper may be a preprint without a PMID; the other PMIDs must not become floats."""
+    from oktopy.build_store import read_papers
+    f = tmp_path / "papers.tsv"
+    f.write_text("paper_id\tyear\tpmid\na2019\t2019\t31042697\nb2022\t2022\t\n")
+    p = read_papers(f)
+    assert p.pmid.tolist() == ["31042697", ""] and p.year.tolist() == [2019, 2022]
+
+
 def test_mcp_tools_show_markers(store_db):
     from oktopy import mcp_server as S
     r = S.t_get_markers("immune")

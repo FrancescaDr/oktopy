@@ -118,6 +118,12 @@ def git_commit():
 
 
 # ---------------------------------------------------------------- datasets and cohorts
+def read_papers(path):
+    """inventory/papers.tsv indexed by paper_id. PMIDs are read as text: a row without one (a preprint) would otherwise
+    turn the column into floats, shown as 31042697.0."""
+    return pd.read_csv(path, sep="\t", dtype={"pmid": str}).fillna("").set_index("paper_id")
+
+
 def load_datasets(papers):
     # inventory/cohorts.yaml = reviewed; inventory/cohorts_extracted.yaml = agent draft, used until reviewed
     reviewed, draft = ROOT / "inventory" / "cohorts.yaml", ROOT / "inventory" / "cohorts_extracted.yaml"
@@ -530,7 +536,7 @@ def main():
     fclaims, fctx, ftests = load_findings(problems)
     claims = pd.concat([claims, fclaims], ignore_index=True).fillna("")
     ctx.update(fctx)
-    papers = pd.read_csv(ROOT / "inventory" / "papers.tsv", sep="\t").fillna("").set_index("paper_id")
+    papers = read_papers(ROOT / "inventory" / "papers.tsv")
     regions_v, cells_v, assays_v = vocab("regions"), vocab("cell_types"), vocab("assays")
     rating_f = OUT_GIT / "claim_rating.tsv"
     rating = pd.read_csv(rating_f, sep="\t") if rating_f.exists() else pd.DataFrame(columns=["claim_id"])
