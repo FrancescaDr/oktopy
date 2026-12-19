@@ -43,6 +43,9 @@ Optional inputs the page picks up when they exist (none: nothing added):
   claims/untested_reasons.tsv    claim_id, category, reason: why a claim has no test, shown on its page
 The store's experiment tables (oktopy.experiments), when they hold records, add the "Experimental validation" filter
 to the Claims and dataset pages, cards on the claim pages and a section on the gene pages.
+The store's marker tables (oktopy.markers), when they hold records, highlight the authors' markers in the dataset
+pages' "Genes that mark each class" (with a list of the markers each paper used) and add a "Markers used to identify"
+card to the cell-type pages (class markers with their consensus, subclass lists, a subclass similarity heatmap).
 """
 import argparse
 import html as _html
@@ -239,7 +242,7 @@ def data(db, public=False):
         kg=knowledge_graph(db, public), **species_split(), **synthesis_data(db), **groups_data(db),
         **umaps_data(s["datasets"]), **celltypes_data(s["datasets"]), **manuscripts_data(db, public),
         **untested_data(db), **evidence_data(db), **section_data(db, public),
-        **experiments_data(db), **donors_data(db))
+        **experiments_data(db), **markers_data(db), **donors_data(db))
 
 
 # 0.10 page sections, each in its own module with atlas_data(db, public) -> dict of tables for the page (or {} when the
@@ -386,6 +389,46 @@ def experiments_data(db):
     by = links.groupby("experiment_id").claim_id.apply(list).to_dict()
     x["claims"] = x.experiment_id.map(lambda i: by.get(i, []))
     return {"experiments": recs(x.rename(columns={"experiment_id": "id"}))}
+
+def markers_data(db):
+    """The marker records (oktopy.markers) under one key, `markers`: records by id (genes as lists), their ids by
+    dataset and by class, the subclass similarity pairs [a, b, jaccard, n_shared, shared genes] (computed by the store,
+    not in the page) and the class-level genes across papers with their consensus (markers.class_summary). Nothing
+    when the store has no records."""
+    from oktopy import markers
+    con = sqlite3.connect(db)
+    have = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if "marker" not in have:
+        con.close()
+        return {}
+    m = pd.read_sql("SELECT * FROM marker", con).fillna("")
+    sim = pd.read_sql("SELECT * FROM marker_subclass_similarity", con) if "marker_subclass_similarity" in have \
+        else pd.DataFrame(columns=markers.SIM_COLUMNS)
+    src = pd.read_sql("SELECT paper_id, first_author, year FROM source", con) if "source" in have else pd.DataFrame()
+    con.close()
+    if not len(m):
+        return {}
+    split = lambda v: [x for x in str(v or "").split(";") if x]  # noqa: E731
+    recs_, by_ds, by_cls = {}, {}, {}
+    for r in m.to_dict("records"):
+        recs_[r["marker_id"]] = dict(paper=r["paper"], datasets=split(r["datasets"]), level=r["level"],
+                                     label=r["label"], data_label=r["data_label"], cls=r["class"], parent=r["parent"],
+                                     descriptor=r["descriptor"], dnorm=r["descriptor_norm"], genes=split(r["genes"]),
+                                     quote=r["quote"], location=r["location"], species=r["species"], notes=r["notes"])
+        for d in split(r["datasets"]):
+            by_ds.setdefault(d, []).append(r["marker_id"])
+        by_cls.setdefault(r["class"], []).append(r["marker_id"])
+    pairs = [[a, b, round(float(j), 3), int(n), split(sh)] for a, b, j, n, sh in
+             sim[["marker_a", "marker_b", "jaccard", "n_shared", "shared"]].fillna("").itertuples(index=False)]
+    names = {}  # "First author year" of each paper with records (marker-only sources have no claims, so no D.papers)
+    for r in src.itertuples() if len(src) else ():
+        if r.paper_id in set(m.paper):
+            y = pd.to_numeric(_year(r.year), errors="coerce")
+            first = str(r.first_author or r.paper_id).split(",")[0].strip()
+            names[r.paper_id] = f"{first} {'' if pd.isna(y) else int(y)}".strip()
+    return {"markers": {"records": recs_, "by_dataset": by_ds, "by_class": by_cls, "similarity": pairs, "papers": names,
+                        "classes": markers.class_summary(m.to_dict("records"))}}
+
 
 def evidence_data(db):
     """The numbers behind each claim's rating for the claim page's evidence card (oktopy 0.8.0; store tables from

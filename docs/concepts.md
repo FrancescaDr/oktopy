@@ -64,6 +64,31 @@ with each claim it links to as its result says. A `confirms` or `direction_only`
 direction and a comparison that resolves to the claim's contrast; a record that tests another grouping says so in
 its notes ("comparison differs: ...").
 
+### Marker records
+
+A **marker record** holds the genes a paper's text says it used to identify one cell class or subclass: "clustered
+into seven cell types: oligodendrocytes (gene A, gene B), ..." in the first Results section, or the annotation and
+subclustering paragraphs of the Methods. Each paper's records are a YAML list in `claims/markers/<paper_id>.yaml`, with
+ids `<paper_id>-M<nn>`. A record gives the level (`class` or `subclass`), the label as written, the harmonised class,
+the genes as symbols in the paper's order, the datasets whose labels come from this annotation, a verbatim quote of at
+most 40 words and its location. Figures and supplementary tables are not read: a record states only what the text
+states. Field meanings are in `claims/SCHEMA.md`.
+
+Marker records are shown, never rated. They describe how a paper defined its cell populations, not a conclusion that
+another dataset could reproduce, so there is nothing to rate; and the rating must not change when a project adds them.
+The store keeps them in their own tables (`marker`, `marker_gene`, `marker_subclass_similarity`), the rating does not
+read them, and a test checks that every verdict, certainty and score is the same with and without them. A project
+without `claims/markers/` gets the three tables empty. `oktopy merge` and the project tests check every record
+(`oktopy.markers.check`): the schema, the id order, a paper of the inventory, a class of the class vocabulary
+(`config/harmonise.toml cell_classes`), dataset ids of the project, gene symbols rather than aliases
+(`claims/vocab/target_aliases.tsv`) and descriptors of the descriptor vocabulary. `oktopy markers quotes` finds every
+quote in the paper's full text. The atlas shows the records on the dataset and cell-type pages
+([celltypes.md](celltypes.md)).
+
+A paper whose data a project uses but whose conclusions it did not extract can still be a source of marker records: it
+gets a row in `inventory/papers.tsv` and no claim file. Claim counts, paper counts and pages count only papers with
+claims.
+
 ## 2. Contexts: from a claim's words to a test
 
 `oktopy contexts` maps every claim to the data that can test it (`claims/contexts.tsv`):
@@ -240,8 +265,8 @@ verdict; the multiverse can lower certainty where a project switches it on:
 
 `oktopy store` builds `results/store/claim_store.sqlite`: claims with their structure (subject, predicate, contrast,
 context) and rating, datasets and donor groups, every test (`claim_dataset`), signatures, papers, relations between
-claims, consensus statements, reference knowledge, questions, experiments (`experiment`, `experiment_claim`), donor metadata (`donor_meta`) and
-vocabularies.
+claims, consensus statements, reference knowledge, questions, experiments (`experiment`, `experiment_claim`), marker
+records (`marker`, `marker_gene`, `marker_subclass_similarity`), donor metadata (`donor_meta`) and vocabularies.
 
 `donor_meta` (`oktopy.donors`) summarises what each dataset reports about its donors, for all donors and per
 diagnosis group: the donor-level columns of `config/harmonise.toml` `obs` (sex, age, the stage column) and its
@@ -256,9 +281,11 @@ page and in a table on the Datasets page; the rating does not read them. Run it,
   ratings, tests, datasets, genes and the graph, with an "Ask the atlas" box. Wording comes from `[atlas]`.
 - **MCP server**: `oktopy serve` (stdio) and `oktopy http` (MCP Streamable HTTP plus REST and OpenAPI) give AI tools
   read-only access: `overview`, `search`, `search_claims`, `get_claim`, `get_dataset`, `get_statement`, `gene`,
-  `neighbours`, `connect`, `sql`, `schema`, `list_questions` (and `add_question` when writing is allowed).
-  `get_claim` returns the claim's experiments, `search_claims` filters by `has_experiment` and `assay`, and `gene`
-  lists the experiments that measured the gene.
+  `get_markers`, `neighbours`, `connect`, `sql`, `schema`, `list_questions` (and `add_question` when writing is
+  allowed). `get_claim` returns the claim's experiments, `search_claims` filters by `has_experiment` and `assay`, and
+  `gene` lists the experiments that measured the gene and the marker records that name it. `get_markers` returns the
+  marker records of a cell class, its class markers across papers with their consensus, and the closest subclasses of
+  other papers.
 
 ## 9. Releases and private data
 

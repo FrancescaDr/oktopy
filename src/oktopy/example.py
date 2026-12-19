@@ -6,8 +6,9 @@ then:  cd DIR && oktopy run        (or: snakemake --cores 4)
 
 DIR is made by `oktopy new` and then given the example's field: two regions (front, back), four cell classes with
 marker genes, a case-control contrast and a disease stage, two dataset loaders that simulate nuclei with planted
-effects (src/example_claims/build/_synthetic.py), ten claims whose true answer is known, and four experiments the
-fictitious authors ran to check their claims (claims/experiments/; shown, never rated). `oktopy run` harmonises
+effects (src/example_claims/build/_synthetic.py), ten claims whose true answer is known, four experiments the
+fictitious authors ran to check their claims (claims/experiments/; shown, never rated), and the marker genes their
+text names for each cell class and subclass (claims/markers/; shown, never rated). `oktopy run` harmonises
 both datasets, builds pseudobulk and the edgeR DE cache, re-tests every claim in both datasets, pools the tests,
 rates every claim and writes the store and the atlas (reports/atlas.html). EXAMPLE.md in DIR lists the expected
 verdicts.

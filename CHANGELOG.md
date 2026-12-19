@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.13.0 (unreleased): the authors' cell-type markers
+
+Marker records: the marker genes each paper says, in its text, that it used to identify its cell classes and
+subclasses, stored as records, shown in the atlas and never rated. No verdict, certainty or score changes: the rating
+does not read the new tables, and a test rates the worked example with and without its marker records and finds every
+rating equal. A project without `claims/markers/` gets three empty tables and is otherwise built and rated exactly as
+by 0.12.0.
+
+- Records: `claims/markers/<paper_id>.yaml`, ids `<paper_id>-M<nn>`; fields in `claims/SCHEMA.md` and
+  `config/schema.toml [markers]` (levels, species, the descriptor vocabulary `claims/vocab/subclass_descriptors.tsv`,
+  required fields; every key has a default). `oktopy schema` writes `claims/schema/marker.schema.json`; `oktopy merge`
+  checks the records and writes `claims/markers.yaml`, with problems in `claims/validation.tsv`: schema, id order and
+  duplicates, a paper of the inventory, a class of `config/harmonise.toml cell_classes`, dataset ids of the project, no
+  gene alias (`claims/vocab/target_aliases.tsv`), a parent for each subclass, descriptors of the vocabulary.
+- `oktopy markers check | fetch | quotes`: the rules; PMC full texts by NCBI efetch into `raw/fulltext/` (outside
+  git); every quote found verbatim in its paper's full text.
+- Store: tables `marker`, `marker_gene` and `marker_subclass_similarity` (pairs of subclass records of the same class
+  and species with the Jaccard of their gene sets, `n_shared` and the shared genes), in SQLite and as
+  `claims/store/*.tsv`. Public releases drop the records of private papers and take private datasets out of each
+  record's `datasets`.
+- MCP: `get_markers(cell_type, paper, level)`, read-only; `gene` lists the marker records that name the symbol.
+- Atlas, dataset pages: in "Genes that mark each class" the authors' markers are bold and green in the heatmap and the
+  dot plot (a gene a record of the dataset names for the class its column is grouped under), with a switch
+  "Authors' markers: on / off"; below, "Markers the authors used" lists each class and subclass record, every gene
+  bold, bold green when it is also a top DEG of that class in the dataset. A dataset without records says so.
+- Atlas, cell-type pages: a card "Markers used to identify ..." with the class markers across papers and their
+  consensus (named by at least half of the papers that annotate the class, and by at least 2), each paper's
+  subclasses, and a heatmap of the class's subclass records across datasets (Jaccard), ordered by dataset or by
+  descriptor, with a select that lists a subclass's closest subclasses in other datasets.
+- The claim-replication skill extracts markers with the claims (`references/extraction.md` section 10), including
+  for datasets' source papers that have no claims. The project test template checks the records
+  (`test_markers_follow_the_rules`) and no longer reads `claims/markers.yaml` as a claim file.
+- The worked example has eleven marker records of its two papers.
+
 ## 0.12.0 (unreleased): experiment records and donor metadata
 
 Experiments: the orthogonal wet-lab experiments (in situ hybridisation, immunostaining, RT-qPCR, western blot, cell

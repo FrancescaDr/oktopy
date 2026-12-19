@@ -8,7 +8,7 @@ says what each setting does and which command reads it.
 | file | what | read by |
 |---|---|---|
 | `config/project.toml` | paths, pipeline, release rules, facts about the field | every command |
-| `config/schema.toml` | the claim and experiment schemas: required fields, vocabularies, field descriptions | `schema`, `merge`, project tests |
+| `config/schema.toml` | the claim, experiment and marker schemas: required fields, vocabularies, field descriptions | `schema`, `merge`, project tests |
 | `config/contrasts.toml` | which donors are case and reference in each contrast; the stage | `pseudobulk`, `de-cache`, `tests` |
 | `config/harmonise.toml` | the harmonised data schema, cell classes, marker genes, labelling rules | `harmonise`, `pseudobulk`, `tests` |
 | `config/contexts.toml` | how claim text maps to contrasts, cell classes and regions | `contexts`, `store` |
@@ -129,6 +129,21 @@ JSON Schemas). After a change: `oktopy schema`, and give every region code a row
 
 Protein and antibody names map to gene symbols in `claims/vocab/target_aliases.tsv` (`alias`, `symbol`, `note`);
 records name targets by symbol, and an alias in `targets` or `counterstain` fails the checks.
+
+`[markers]` sets the marker records (`claims/markers/`, docs/concepts.md section 1). Every key has a default, so a
+project without the table can still add records:
+
+| key | meaning |
+|---|---|
+| `levels` | allowed `level` values; default `["class", "subclass"]` |
+| `species` | allowed `species` values; default `["human", "mouse"]` |
+| `descriptor_vocab` | the descriptor vocabulary, a TSV with columns `term` (a paper's descriptive name of a subclass) and `descriptor` (its normalised form); default `claims/vocab/subclass_descriptors.tsv` |
+| `required` | required fields of a record |
+| `[markers.text]` | field descriptions, written into `claims/schema/marker.schema.json` |
+
+A record's `class` must be one of `config/harmonise.toml cell_classes` (else the claim schema's `cell_type` values),
+its `datasets` must be dataset ids of the project (`[pipeline] datasets` or `inventory/datasets.tsv`), and its genes
+must not be aliases of `claims/vocab/target_aliases.tsv`.
 
 ## `config/contrasts.toml`
 `[contrasts.<code>]` with `case` and `ref` tables of conditions on the unit metadata; a unit belongs to a side when

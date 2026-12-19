@@ -50,3 +50,40 @@ Rules (`oktopy merge`, `pytest tests`):
   direction (it may be a subpopulation, a trajectory, a within-group or other claim).
 - `targets` and `counterstain` hold gene symbols. Protein and antibody names map to symbols in
   `claims/vocab/target_aliases.tsv` (`alias`, `symbol`, `note`); keep the name used in the paper in `notes`.
+
+## Markers
+
+One YAML file per paper, `claims/markers/<paper_id>.yaml`, holding the marker genes the paper says, in its text, that
+it used to identify its cell classes and subclasses. Ids are `<paper_id>-M<nn>`, numbered in order of appearance.
+Marker records are shown in the atlas (dataset and cell-type pages), never rated. `config/schema.toml [markers]` holds
+the required fields and vocabularies; `claims/schema/marker.schema.json` checks every file in CI, together with the
+rules below. A paper whose conclusions were not extracted can still have marker records: it needs a row in
+`inventory/papers.tsv`, no claim file.
+
+| field | meaning |
+|---|---|
+| `id`, `paper` | `<paper_id>-M<nn>`; the paper id is the file name |
+| `datasets` | dataset ids whose labels come from this annotation; empty when the paper's data are not in the project |
+| `level` | `class` or `subclass` |
+| `label` | the name as written in the paper |
+| `data_label` | the label as it appears in the dataset's author label column, when it differs from `label` |
+| `class` | the harmonised class (`config/harmonise.toml cell_classes`) |
+| `parent` | for a subclass: the paper's label of its class |
+| `descriptor` | a descriptive name the paper gives the subclass, as written; normalised through `claims/vocab/subclass_descriptors.tsv` (`term`, `descriptor`) |
+| `genes` | gene symbols in the paper's order, mouse case for mouse; protein and old gene names mapped through `claims/vocab/target_aliases.tsv` |
+| `quote` | verbatim, at most 40 words; checked against the full text (`oktopy markers quotes`) |
+| `location` | where in the text, e.g. `Results, first section, para. 2` or `Methods, Cell type annotation` |
+| `species` | `human` or `mouse` |
+| `notes` | caveats |
+
+Rules (`oktopy merge`, `pytest tests`):
+
+- Only the text counts: the Results (usually the first section, and the subclustering paragraphs of later sections)
+  and the Methods. Genes shown only in figures, dot plots or supplementary tables are not recorded, even when the
+  text points to them.
+- One record per class and per subclass that the text names together with genes. A subclass whose genes are only
+  "higher" or "enriched" is recorded only when the text says that they defined it.
+- `class` is in the class vocabulary, every `datasets` id is a dataset of the project, no gene is an alias, ids are
+  unique and consecutive, a subclass names its `parent`, and a `descriptor` is in the descriptor vocabulary.
+- A label is a paper's own name: `Sub1` in one paper and `Sub1` in another are not assumed to be the same
+  population. The atlas compares subclasses only through their genes.

@@ -1,6 +1,7 @@
 """Compile the claim store: claims with resolved context, datasets/cohorts, claim <-> dataset evidence, relations.
 
-Inputs (git): claims/claims.yaml, claims/experiments.yaml (optional), claims/contexts.tsv, claims/vocab/*.tsv (optional), claims/structure_overrides.tsv,
+Inputs (git): claims/claims.yaml, claims/experiments.yaml and claims/markers.yaml (optional), claims/contexts.tsv,
+  claims/vocab/*.tsv (optional), claims/structure_overrides.tsv,
   claims/consensus_statements.tsv, claims/source_discrepancies.tsv, claims/claim_evidence.tsv, claims/signatures_all.tsv.gz,
   inventory/papers.tsv, inventory/cohorts.yaml (curated cohort context: ancestry, brain bank, sampling).
 Inputs (lustre): harmonised/<dataset>_donors.tsv (and the donor_extras columns of harmonised/<dataset>.h5ad, oktopy.donors), results/tests/{internal,internal_gwas,cross,cross_gwas}/*.tsv.
@@ -10,6 +11,9 @@ Outputs:
   claims/store/validation.tsv             problems found while building
   claims/store/experiment.tsv             experiment records (claims/experiments.yaml) and their links to claims:
   claims/store/experiment_claim.tsv       shown with the claims, never read by the rating
+  claims/store/marker.tsv                 marker records (claims/markers.yaml): the genes each paper's text used to
+  claims/store/marker_gene.tsv            identify a cell class or subclass, one row per gene, and the Jaccard of the
+  claims/store/marker_subclass_similarity.tsv  gene sets of subclass pairs; shown in the atlas, never read by the rating
   results/store/claim_store.sqlite        all tables (docs/concepts.md)
 
 Inputs that a new project may not have yet (no vocabularies, no tests, no evidence summary, no signatures, no
@@ -383,6 +387,16 @@ def load_experiments(full, problems):
     return dict(experiment=exp, experiment_claim=links[~gone].reset_index(drop=True))
 
 
+def load_markers():
+    """claims/markers.yaml (oktopy merge) -> the marker, marker_gene and marker_subclass_similarity tables; always
+    present, empty without marker records. Never read by the rating."""
+    from oktopy import markers
+    m, g, sim = markers.tables(markers.load_merged(ROOT / "claims" / "markers.yaml"), markers.read_descriptors())
+    return dict(marker=pd.DataFrame(m, columns=markers.COLUMNS),
+                marker_gene=pd.DataFrame(g, columns=markers.GENE_COLUMNS),
+                marker_subclass_similarity=pd.DataFrame(sim, columns=markers.SIM_COLUMNS))
+
+
 # ---------------------------------------------------------------- relations
 def load_evidence():
     """Report-only tables behind each claim's rating, each present only when its source file exists (oktopy 0.8.0):
@@ -624,6 +638,7 @@ def main():
                                 labels=labels)
         grp_tables.update(claim_group=cg, claim_group_diff=cd)
     exp_tables = load_experiments(full, problems)
+    exp_tables.update(load_markers())  # written and stored like the experiment tables
     donor_meta = _donors.load(H, ROOT)  # what each dataset reports about its donors, per diagnosis (never rated)
     ev_tables = load_evidence()  # 0.8.0: the numbers behind each rating, for the claim page's evidence card
     syn_tables = {}
@@ -675,7 +690,7 @@ def main():
         df.to_sql(name, con, index=False)
     for idx in ("claim_dataset(claim_id)", "claim_dataset(dataset)", "claim_signature(claim_id)",
                 "signature_gene(gene)", "claim_relation(claim_a)", "claim_relation(claim_b)",
-                "experiment_claim(claim_id)"):
+                "experiment_claim(claim_id)", "marker_gene(gene)", "marker_gene(marker_id)"):
         con.execute(f"CREATE INDEX IF NOT EXISTS ix_{idx.replace('(', '_').rstrip(')')} ON {idx}")
     con.commit()
     con.close()

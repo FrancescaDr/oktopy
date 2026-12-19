@@ -137,4 +137,57 @@ if (donDs.length) {
   }
   donOk = true;
 }
-console.log("ok " + checks + (expOk ? " experiments ok" : "") + (donOk ? " donors ok" : ""));
+// authors' marker records (oktopy.markers): on the dataset pages the bold-green gene labels of the heatmap and dot
+// plot are exactly the (gene, class) pairs of gene_class that a record of the dataset names, the switch turns them
+// off, every record is listed and a dataset without records says so; on the cell-type pages the card shows the
+// consensus, the subclass heatmap and the select's matches
+let mkOk = false, mkNone = 0;
+if (run(`!!D.markers`)) {
+  const J = JSON.stringify, litOf = svg => svg.split("</text>").filter(x => x.includes('class="mkhit"')).map(x => x.slice(x.lastIndexOf(">") + 1)).sort();
+  for (const d of run(`Object.keys(D.celltypes || {}).filter(d => (D.celltypes[d].genes || []).length)`)) {
+    const want = run(`(() => { const t = D.celltypes[${J(d)}], recs = (D.markers.by_dataset[${J(d)}] || []).map(k => D.markers.records[k]);
+      return t.genes.filter(g => recs.some(r => r.cls === t.gene_class[g] && r.genes.includes(g))).sort(); })()`);
+    const ids = run(`D.markers.by_dataset[${J(d)}] || []`);
+    for (const view of ["heatmap", "dots"]) {
+      run(`ctState.view = ${J(view)}; ctState.lit = true; location.hash = "#dataset/" + ${J(encodeURIComponent(d))}; route();`);
+      const svg = (main().match(/<svg class="(?:cthm|dotplot)"[\s\S]*?<\/svg>/) || [""])[0];
+      ok(J(litOf(svg)) === J(want), `dataset ${d} (${view}): bold-green labels ${J(litOf(svg))} are the authors' markers ${J(want)}`);
+      ok((svg.match(/font-weight="700" fill="var\(--good\)"/g) || []).length === want.length, `dataset ${d} (${view}): every highlighted label is bold and green`);
+      run(`ctState.lit = false; route();`);
+      const off = (main().match(/<svg class="(?:cthm|dotplot)"[\s\S]*?<\/svg>/) || [""])[0];
+      ok(!litOf(off).length && !/fill="var\(--good\)"/.test(off) && !main().includes("mkg mkdeg"), `dataset ${d} (${view}): no label is bold green with the switch off`);
+    }
+    run(`ctState.view = "heatmap"; ctState.lit = true; route();`);
+    ok(main().includes("Authors' markers:") && main().includes('data-ctlit="off"'), `dataset ${d} shows the switch`);
+    if (ids.length) {
+      ok(main().includes("Markers the authors used") && ids.every(k => main().includes(`data-mk="${k}"`)), `dataset ${d} lists every one of its ${ids.length} marker records`);
+      const degHit = run(`(() => { const t = D.celltypes[${J(d)}]; return (D.markers.by_dataset[${J(d)}] || []).map(k => D.markers.records[k]).some(r => r.genes.some(g => (t.degs?.[r.cls] || []).some(x => x[0] === g))); })()`);
+      ok(!degHit || main().includes('class="mkg mkdeg"'), `dataset ${d}: markers that are top genes of their class are bold green`);
+    } else {
+      ok(main().includes("No marker records: the dataset's source paper is not in the inventory."), `dataset ${d} without records says so`);
+      mkNone++;
+    }
+  }
+  for (const c of run(`(D.cell_order || []).filter(c => c !== "ALL")`)) {
+    run(`location.hash = "#cell/" + ${J(encodeURIComponent(c))}; route();`);
+    const has = run(`(D.markers.by_class[${J(c)}] || []).length`);
+    ok(main().includes("Markers used to identify") === !!has, `cell ${c}: the marker card is shown only with records`);
+    if (!has) continue;
+    if (run(`Object.keys(D.markers.classes[${J(c)}] || {}).length`)) ok(main().includes("Consensus"), `cell ${c} shows the consensus`);
+    const subs = run(`mkSubs(${J(c)}).map(r => r.id)`);
+    if (subs.length >= 2) {
+      ok(main().includes('class="mkhm"') && main().includes("data-mksel"), `cell ${c} shows the subclass heatmap and the select`);
+      ok((main().match(/<svg class="mkhm"[\s\S]*?<\/svg>/)[0].match(/<rect /g) || []).length === subs.length ** 2, `cell ${c}: the heatmap has one cell per pair of subclasses`);
+      for (const id of subs) {
+        run(`mkState.sel[${J(c)}] = ${J(id)}; route();`);
+        const m = run(`mkMatches(${J(c)}, ${J(id)}).map(x => esc(mkRowLabel(x.r)))`);
+        const rows = (main().match(/<table class="cttab mkmatch">[\s\S]*?<\/table>/) || [""])[0];
+        ok(m.length ? m.every(l => rows.includes(l)) && (rows.match(/<tr>/g) || []).length === m.length + 1 : main().includes("No subclass of another dataset"), `cell ${c}: the select lists the matches of ${id}`);
+      }
+      run(`mkState.order = "descriptor"; route();`); ok(main().includes('class="mkhm"'), `cell ${c}: the heatmap renders by descriptor`);
+      run(`mkState.order = "dataset";`);
+    }
+  }
+  mkOk = true;
+}
+console.log("ok " + checks + (expOk ? " experiments ok" : "") + (donOk ? " donors ok" : "") + (mkOk ? ` markers ok (${mkNone} without records)` : ""));
